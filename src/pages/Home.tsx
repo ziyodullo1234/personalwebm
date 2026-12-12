@@ -1,122 +1,145 @@
-import { Link } from "react-router-dom";
+import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
+import { NavLink } from "react-router-dom";
+import { Moon, Search, Sun } from "lucide-react";
 
-const PHONE = "+998950571017";
-const PHONE_VIEW = "+998 95 057 10 17";
+const PROJECTS = [
+  { title: "Shaxsiy portfolio", host: "erkinov-ziyodullo.uz" },
+  { title: "O‘quv markazi CRM tizimi", host: "o-quv-markazi-crm-tizimi.onrender.com" },
+];
+
+const THEMES = {
+  dark: { "--bg": "#0d1424", "--card": "#162038", "--text": "#eef2ff", "--muted": "#96a5c8", "--line": "#2a3859", "--accent": "#ffc861" },
+  light: { "--bg": "#f4f6fc", "--card": "#ffffff", "--text": "#121a30", "--muted": "#566284", "--line": "#d9dfee", "--accent": "#2f55d4" },
+};
+
+// Apostroflarning turli ko‘rinishi qidiruvga xalaqit bermasin
+const match = (text: string, query: string) => {
+  const clean = (s: string) => s.toLowerCase().replace(/[‘’ʻʼ'`]/g, "").trim();
+  return clean(text).includes(clean(query));
+};
+
+function Projects({ query }: { query: string }) {
+  const found = PROJECTS.filter((p) => match(`${p.title} ${p.host}`, query));
+
+  return (
+    <section className="mt-14">
+      <h2 className="mb-4 text-xl font-semibold">Loyihalarim</h2>
+      {found.length === 0 && (
+        <p className="text-[var(--muted)]">“{query}” bo‘yicha loyiha topilmadi.</p>
+      )}
+      <div className="grid gap-4 sm:grid-cols-2">
+        {found.map((p) => (
+          <a
+            key={p.host}
+            href={`https://${p.host}/`}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="flex min-h-40 flex-col justify-between gap-6 rounded-3xl border border-[var(--line)] bg-[var(--card)] p-6 transition hover:-translate-y-1 hover:border-[var(--accent)]"
+          >
+            <span className="text-2xl font-bold leading-tight">{p.title}</span>
+            <span className="break-all font-mono text-sm text-[var(--muted)]">{p.host} ↗</span>
+          </a>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+function Shell({ children }: { children: (query: string) => ReactNode }) {
+  const [query, setQuery] = useState("");
+  const [theme, setTheme] = useState<"dark" | "light">(() => {
+    try {
+      return localStorage.getItem("theme") === "light" ? "light" : "dark";
+    } catch {
+      return "dark";
+    }
+  });
+
+  useEffect(() => {
+    try {
+      localStorage.setItem("theme", theme);
+    } catch {}
+  }, [theme]);
+
+  const link = ({ isActive }: { isActive: boolean }) =>
+    `rounded-full px-4 py-2 text-sm font-semibold ${isActive ? "bg-[var(--accent)] text-[var(--bg)]" : "text-[var(--muted)]"}`;
+
+  return (
+    <div style={THEMES[theme] as CSSProperties} className="min-h-screen bg-[var(--bg)] text-[var(--text)] transition-colors">
+      <header className="sticky top-0 z-10 border-b border-[var(--line)] bg-[var(--bg)]">
+        <div className="mx-auto flex max-w-3xl flex-wrap items-center gap-3 px-5 py-3">
+          <nav className="flex gap-1">
+            <NavLink to="/" end className={link}>Bosh sahifa</NavLink>
+            <NavLink to="/news" className={link}>Yangiliklar</NavLink>
+          </nav>
+          <button
+            type="button"
+            onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
+            aria-label={theme === "dark" ? "Yorug‘ rejim" : "Tungi rejim"}
+            className="ml-auto rounded-full border border-[var(--line)] p-2.5 sm:order-last sm:ml-0"
+          >
+            {theme === "dark" ? <Sun size={18} /> : <Moon size={18} />}
+          </button>
+          <label className="flex w-full items-center gap-2 rounded-full border border-[var(--line)] bg-[var(--card)] px-4 py-2 focus-within:border-[var(--accent)] sm:ml-auto sm:w-60">
+            <Search size={16} className="text-[var(--muted)]" />
+            <input
+              type="search"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Qidirish..."
+              aria-label="Qidirish"
+              className="w-full min-w-0 bg-transparent text-base outline-none"
+            />
+          </label>
+        </div>
+      </header>
+      <main className="mx-auto max-w-3xl px-5 py-14">{children(query)}</main>
+    </div>
+  );
+}
+
 const SKILLS = ["React", "Django", "HTML", "Flutter"];
-
-const CSS = `
-@import url("https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&family=Space+Grotesk:wght@500;700&display=swap");
-
-.dev {
-  min-height: 100vh;
-  display: grid;
-  place-items: center;
-  padding: 32px 18px;
-  background: #101a30;
-  color: #e8eefc;
-  font-family: "Space Grotesk", system-ui, sans-serif;
-}
-.dev * { box-sizing: border-box; margin: 0; }
-.dev-main { width: 100%; max-width: 620px; }
-.dev h1 {
-  font-size: clamp(2.6rem, 11vw, 4.8rem);
-  line-height: 1.02;
-  letter-spacing: -0.045em;
-}
-.dev-role { margin-top: 12px; color: #93a4c9; font-size: 1.15rem; }
-
-.dev-window {
-  margin: 30px 0;
-  background: #0a1122;
-  border: 1px solid #26365c;
-  border-radius: 14px;
-  overflow: hidden;
-  font-family: "JetBrains Mono", monospace;
-}
-.dev-tab {
-  padding: 10px 16px;
-  border-bottom: 1px solid #26365c;
-  color: #93a4c9;
-  font-size: .8rem;
-}
-.dev pre {
-  padding: 20px 16px;
-  overflow-x: auto;
-  font: inherit;
-  font-size: clamp(.76rem, 3.2vw, .95rem);
-  line-height: 1.9;
-}
-.dev .k { color: #c792ea; }
-.dev .s { color: #7ee0a5; }
-.dev .p { color: #6cb6ff; }
-.dev-cursor {
-  display: inline-block;
-  width: 8px;
-  height: 1em;
-  margin-left: 4px;
-  vertical-align: text-bottom;
-  background: #ffcb6b;
-  animation: blink 1s steps(1) infinite;
-}
-@keyframes blink { 50% { opacity: 0; } }
-@media (prefers-reduced-motion: reduce) { .dev-cursor { animation: none; } }
-
-.dev-actions { display: flex; flex-wrap: wrap; gap: 12px; }
-.dev-btn {
-  flex: 1 1 200px;
-  padding: 15px 20px;
-  text-align: center;
-  text-decoration: none;
-  font-weight: 700;
-  border-radius: 10px;
-  border: 1px solid #26365c;
-  color: #e8eefc;
-}
-.dev-btn.main { background: #ffcb6b; border-color: #ffcb6b; color: #101a30; }
-.dev-btn:hover { border-color: #ffcb6b; }
-.dev-btn:focus-visible { outline: 2px solid #6cb6ff; outline-offset: 3px; }
-`;
 
 export function Home() {
   return (
-    <div className="dev">
-      <style>{CSS}</style>
+    <Shell>
+      {(query) => {
+        const skills = SKILLS.filter((s) => match(s, query));
 
-      <main className="dev-main">
-        <h1>
-          Erkinov
-          <br />
-          Ziyodullo
-        </h1>
-        <p className="dev-role">Dasturchi: veb-saytlar va mobil ilovalar</p>
+        return (
+          <>
+            <h1 className="text-5xl font-extrabold leading-none tracking-tighter sm:text-7xl">
+              Erkinov<br />Ziyodullo
+            </h1>
+            <p className="mt-5 text-lg text-[var(--muted)]">
+              Dasturchi: veb-saytlar va mobil ilovalar yarataman.
+            </p>
+            <a
+              href="tel:+998950571017"
+              className="mt-8 inline-block rounded-full bg-[var(--accent)] px-6 py-3 font-bold text-[var(--bg)]"
+            >
+              +998 95 057 10 17
+            </a>
 
-        <div className="dev-window">
-          <div className="dev-tab">developer.js</div>
-          <pre>
-            <span className="k">const</span> developer = {"{"}
-            {"\n  "}<span className="p">ism</span>: <span className="s">"Ziyodullo"</span>,
-            {"\n  "}<span className="p">familiya</span>: <span className="s">"Erkinov"</span>,
-            {"\n  "}<span className="p">biladi</span>: [
-            {SKILLS.map((skill) => (
-              <span key={skill}>
-                {"\n    "}<span className="s">"{skill}"</span>,
-              </span>
-            ))}
-            {"\n  "}],
-            {"\n"}{"}"};<span className="dev-cursor" aria-hidden="true" />
-          </pre>
-        </div>
+            <section className="mt-14">
+              <h2 className="mb-4 text-xl font-semibold">Ko‘nikmalar</h2>
+              <div className="flex flex-wrap gap-3">
+                {skills.map((s) => (
+                  <span key={s} className="rounded-2xl border border-[var(--line)] bg-[var(--card)] px-5 py-3 font-mono font-bold">
+                    {`<${s} />`}
+                  </span>
+                ))}
+                {skills.length === 0 && (
+                  <p className="text-[var(--muted)]">“{query}” bo‘yicha ko‘nikma topilmadi.</p>
+                )}
+              </div>
+            </section>
 
-        <div className="dev-actions">
-          <a className="dev-btn main" href={`tel:${PHONE}`}>
-            {PHONE_VIEW}
-          </a>
-          <Link className="dev-btn" to="/news">
-            Yangiliklar
-          </Link>
-        </div>
-      </main>
-    </div>
+            <Projects query={query} />
+          </>
+        );
+      }}
+    </Shell>
   );
 }
 
