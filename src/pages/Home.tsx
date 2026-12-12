@@ -1,4 +1,4 @@
-import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useState } from "react";
 import { NavLink } from "react-router-dom";
 import { Moon, Search, Sun } from "lucide-react";
 
@@ -13,12 +13,12 @@ const THEMES = {
 };
 
 // Apostroflarning turli ko‘rinishi qidiruvga xalaqit bermasin
-const match = (text: string, query: string) => {
-  const clean = (s: string) => s.toLowerCase().replace(/[‘’ʻʼ'`]/g, "").trim();
+const match = (text, query) => {
+  const clean = (s) => s.toLowerCase().replace(/[‘’ʻʼ'`]/g, "").trim();
   return clean(text).includes(clean(query));
 };
 
-function Projects({ query }: { query: string }) {
+function Projects({ query }) {
   const found = PROJECTS.filter((p) => match(`${p.title} ${p.host}`, query));
 
   return (
@@ -45,9 +45,9 @@ function Projects({ query }: { query: string }) {
   );
 }
 
-function Shell({ children }: { children: (query: string) => ReactNode }) {
+function Shell({ children }) {
   const [query, setQuery] = useState("");
-  const [theme, setTheme] = useState<"dark" | "light">(() => {
+  const [theme, setTheme] = useState(() => {
     try {
       return localStorage.getItem("theme") === "light" ? "light" : "dark";
     } catch {
@@ -61,11 +61,11 @@ function Shell({ children }: { children: (query: string) => ReactNode }) {
     } catch {}
   }, [theme]);
 
-  const link = ({ isActive }: { isActive: boolean }) =>
+  const link = ({ isActive }) =>
     `rounded-full px-4 py-2 text-sm font-semibold ${isActive ? "bg-[var(--accent)] text-[var(--bg)]" : "text-[var(--muted)]"}`;
 
   return (
-    <div style={THEMES[theme] as CSSProperties} className="min-h-screen bg-[var(--bg)] text-[var(--text)] transition-colors">
+    <div style={THEMES[theme]} className="min-h-screen bg-[var(--bg)] text-[var(--text)] transition-colors">
       <header className="sticky top-0 z-10 border-b border-[var(--line)] bg-[var(--bg)]">
         <div className="mx-auto flex max-w-3xl flex-wrap items-center gap-3 px-5 py-3">
           <nav className="flex gap-1">
