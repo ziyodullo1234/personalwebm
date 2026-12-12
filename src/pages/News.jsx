@@ -1,54 +1,114 @@
-import { motion, MotionConfig } from "framer-motion";
+import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
+import { NavLink } from "react-router-dom";
+import { Moon, Search, Sun } from "lucide-react";
 
 const PROJECTS = [
-  {
-    title: "Shaxsiy portfolio",
-    host: "erkinov-ziyodullo.uz",
-    url: "https://erkinov-ziyodullo.uz/",
-  },
-  {
-    title: "O‘quv markazi CRM tizimi",
-    host: "o-quv-markazi-crm-tizimi.onrender.com",
-    url: "https://o-quv-markazi-crm-tizimi.onrender.com/",
-  },
+  { title: "Shaxsiy portfolio", host: "erkinov-ziyodullo.uz" },
+  { title: "O‘quv markazi CRM tizimi", host: "o-quv-markazi-crm-tizimi.onrender.com" },
 ];
+
+const THEMES = {
+  dark: { "--bg": "#0d1424", "--card": "#162038", "--text": "#eef2ff", "--muted": "#96a5c8", "--line": "#2a3859", "--accent": "#ffc861" },
+  light: { "--bg": "#f4f6fc", "--card": "#ffffff", "--text": "#121a30", "--muted": "#566284", "--line": "#d9dfee", "--accent": "#2f55d4" },
+};
+
+// Apostroflarning turli ko‘rinishi qidiruvga xalaqit bermasin
+const match = (text: string, query: string) => {
+  const clean = (s: string) => s.toLowerCase().replace(/[‘’ʻʼ'`]/g, "").trim();
+  return clean(text).includes(clean(query));
+};
+
+function Projects({ query }: { query: string }) {
+  const found = PROJECTS.filter((p) => match(`${p.title} ${p.host}`, query));
+
+  return (
+    <section className="mt-14">
+      <h2 className="mb-4 text-xl font-semibold">Loyihalarim</h2>
+      {found.length === 0 && (
+        <p className="text-[var(--muted)]">“{query}” bo‘yicha loyiha topilmadi.</p>
+      )}
+      <div className="grid gap-4 sm:grid-cols-2">
+        {found.map((p) => (
+          <a
+            key={p.host}
+            href={`https://${p.host}/`}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="flex min-h-40 flex-col justify-between gap-6 rounded-3xl border border-[var(--line)] bg-[var(--card)] p-6 transition hover:-translate-y-1 hover:border-[var(--accent)]"
+          >
+            <span className="text-2xl font-bold leading-tight">{p.title}</span>
+            <span className="break-all font-mono text-sm text-[var(--muted)]">{p.host} ↗</span>
+          </a>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+function Shell({ children }: { children: (query: string) => ReactNode }) {
+  const [query, setQuery] = useState("");
+  const [theme, setTheme] = useState<"dark" | "light">(() => {
+    try {
+      return localStorage.getItem("theme") === "light" ? "light" : "dark";
+    } catch {
+      return "dark";
+    }
+  });
+
+  useEffect(() => {
+    try {
+      localStorage.setItem("theme", theme);
+    } catch {}
+  }, [theme]);
+
+  const link = ({ isActive }: { isActive: boolean }) =>
+    `rounded-full px-4 py-2 text-sm font-semibold ${isActive ? "bg-[var(--accent)] text-[var(--bg)]" : "text-[var(--muted)]"}`;
+
+  return (
+    <div style={THEMES[theme] as CSSProperties} className="min-h-screen bg-[var(--bg)] text-[var(--text)] transition-colors">
+      <header className="sticky top-0 z-10 border-b border-[var(--line)] bg-[var(--bg)]">
+        <div className="mx-auto flex max-w-3xl flex-wrap items-center gap-3 px-5 py-3">
+          <nav className="flex gap-1">
+            <NavLink to="/" end className={link}>Bosh sahifa</NavLink>
+            <NavLink to="/news" className={link}>Yangiliklar</NavLink>
+          </nav>
+          <button
+            type="button"
+            onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
+            aria-label={theme === "dark" ? "Yorug‘ rejim" : "Tungi rejim"}
+            className="ml-auto rounded-full border border-[var(--line)] p-2.5 sm:order-last sm:ml-0"
+          >
+            {theme === "dark" ? <Sun size={18} /> : <Moon size={18} />}
+          </button>
+          <label className="flex w-full items-center gap-2 rounded-full border border-[var(--line)] bg-[var(--card)] px-4 py-2 focus-within:border-[var(--accent)] sm:ml-auto sm:w-60">
+            <Search size={16} className="text-[var(--muted)]" />
+            <input
+              type="search"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Qidirish..."
+              aria-label="Qidirish"
+              className="w-full min-w-0 bg-transparent text-base outline-none"
+            />
+          </label>
+        </div>
+      </header>
+      <main className="mx-auto max-w-3xl px-5 py-14">{children(query)}</main>
+    </div>
+  );
+}
 
 export default function News() {
   return (
-    <MotionConfig reducedMotion="user">
-      <main className="flex min-h-screen items-center justify-center bg-[#101a30] px-5 py-12 text-[#e8eefc]">
-        <motion.div
-          className="w-full max-w-2xl"
-          initial={{ opacity: 0, y: 16 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.6 }}
-        >
-          <h1 className="text-4xl font-bold leading-tight tracking-tight sm:text-6xl">
+    <Shell>
+      {(query) => (
+        <>
+          <h1 className="text-4xl font-extrabold leading-tight tracking-tighter sm:text-6xl">
             Erkinov Ziyodullo web saytiga xush kelibsiz
           </h1>
-
-          <h2 className="mt-12 mb-4 text-xl font-semibold text-[#93a4c9]">
-            Loyihalarim
-          </h2>
-
-          <div className="grid gap-4">
-            {PROJECTS.map((project) => (
-              <a
-                key={project.url}
-                href={project.url}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="block rounded-2xl border border-[#26365c] bg-[#17233f] p-6 transition hover:-translate-y-1 hover:border-[#ffcb6b] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#6cb6ff]"
-              >
-                <span className="block text-2xl font-bold">{project.title}</span>
-                <span className="mt-2 block break-all font-mono text-sm text-[#6cb6ff]">
-                  {project.host}
-                </span>
-              </a>
-            ))}
-          </div>
-        </motion.div>
-      </main>
-    </MotionConfig>
+          <Projects query={query} />
+        </>
+      )}
+    </Shell>
   );
 }
