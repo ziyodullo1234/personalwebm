@@ -100,6 +100,57 @@ function Shell({ children }) {
 
 const SKILLS = ["React", "Django", "HTML", "Flutter"];
 
+function Comments() {
+  const [list, setList] = useState(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem("comments"));
+      return Array.isArray(saved) ? saved : [];
+    } catch {
+      return [];
+    }
+  });
+  const [name, setName] = useState("");
+  const [text, setText] = useState("");
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    try {
+      localStorage.setItem("comments", JSON.stringify(list));
+    } catch {}
+  }, [list]);
+
+  const send = () => {
+    if (!name.trim() || !text.trim()) return setError("Ism va fikrni yozing.");
+    setList((old) => [{ id: Date.now(), name: name.trim(), text: text.trim() }, ...old]);
+    setText("");
+    setError("");
+  };
+
+  const field = "w-full rounded-2xl border border-[var(--line)] bg-[var(--card)] px-4 py-3 outline-none focus:border-[var(--accent)]";
+
+  return (
+    <section className="mt-14">
+      <h2 className="mb-4 text-xl font-semibold">Fikrlar</h2>
+      <div className="grid gap-3">
+        <input className={field} value={name} maxLength={40} onChange={(e) => setName(e.target.value)} placeholder="Ismingiz" aria-label="Ismingiz" />
+        <textarea className={field} value={text} maxLength={500} rows={3} onChange={(e) => setText(e.target.value)} placeholder="Fikringizni yozing" aria-label="Fikringiz" />
+        <button type="button" onClick={send} className="justify-self-start rounded-full bg-[var(--accent)] px-6 py-3 font-bold text-[var(--bg)]">
+          Fikr qoldirish
+        </button>
+        {error && <p role="alert" className="text-[var(--muted)]">{error}</p>}
+      </div>
+      <ul className="mt-6 grid gap-3">
+        {list.map((c) => (
+          <li key={c.id} className="rounded-2xl border border-[var(--line)] bg-[var(--card)] p-4">
+            <strong>{c.name}</strong>
+            <p className="mt-1 whitespace-pre-wrap break-words text-[var(--muted)]">{c.text}</p>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 export function Home() {
   return (
     <Shell>
@@ -136,6 +187,7 @@ export function Home() {
             </section>
 
             <Projects query={query} />
+            <Comments />
           </>
         );
       }}
