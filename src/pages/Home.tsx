@@ -1,197 +1,334 @@
-import { useEffect, useState } from "react";
-import { NavLink } from "react-router-dom";
-import { Moon, Search, Sun } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { QRCodeSVG } from "qrcode.react";
+import { BadgeCheck, Code2, Github, Globe, Heart, ImagePlus, Instagram, Pause, Phone, Play, Send, Trash2 } from "lucide-react";
 
-const PROJECTS = [
-  { title: "Shaxsiy portfolio", host: "erkinov-ziyodullo.uz" },
-  { title: "O‘quv markazi CRM tizimi", host: "o-quv-markazi-crm-tizimi.onrender.com" },
+/* ====== SHU YERNI O‘ZINGIZGA MOSLANG ====== */
+const ADMIN_PIN = "2005"; // faqat tasodifiy odamlardan himoya, haqiqiy xavfsizlik emas
+const NAME = "Erkinov Ziyodullo";
+const STATUS = "ps: veb va mobil ilovalar yarataman";
+const BIRTH = new Date("2005-06-29T00:00:00");
+const MUSIC = { title: "BTS - Swim", src: "" }; // mp3 yo‘li yozilsa, play tugmasi chiqadi
+
+const LINK_PAGES = [
+  [
+    { name: "Telegram", url: "https://t.me/USERNAME", icon: Send, color: "#229ed9" },
+    { name: "Instagram", url: "https://instagram.com/USERNAME", icon: Instagram, color: "#d6249f" },
+    { name: "GitHub", url: "https://github.com/USERNAME", icon: Github, color: "#3b4252" },
+    { name: "Telefon", url: "tel:+998950571017", icon: Phone, color: "#1f9d55" },
+  ],
+  [
+    { name: "Portfolio", url: "https://erkinov-ziyodullo.uz/", icon: Globe, color: "#3b63e6" },
+    { name: "O‘quv markazi CRM", url: "https://o-quv-markazi-crm-tizimi.onrender.com/", icon: Code2, color: "#7c3aed" },
+  ],
 ];
+/* ========================================= */
 
-const THEMES = {
-  dark: { "--bg": "#0d1424", "--card": "#162038", "--text": "#eef2ff", "--muted": "#96a5c8", "--line": "#2a3859", "--accent": "#ffc861" },
-  light: { "--bg": "#f4f6fc", "--card": "#ffffff", "--text": "#121a30", "--muted": "#566284", "--line": "#d9dfee", "--accent": "#2f55d4" },
-};
+const FONTS = `@import url('https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;800&family=Manrope:wght@400;600;700&display=swap');
+.diary{font-family:Manrope,system-ui,sans-serif;color-scheme:dark}
+.display{font-family:'Bricolage Grotesque',Manrope,sans-serif}`;
 
-// Apostroflarning turli ko‘rinishi qidiruvga xalaqit bermasin
-const match = (text, query) => {
-  const clean = (s) => s.toLowerCase().replace(/[‘’ʻʼ'`]/g, "").trim();
-  return clean(text).includes(clean(query));
-};
+const glass = "rounded-3xl border border-white/10 bg-white/[0.05] backdrop-blur-xl";
+const field = "rounded-2xl border border-white/10 bg-black/25 px-4 py-2.5 text-base outline-none placeholder:text-white/35 focus:border-[#ffb38a]";
+const primary = "rounded-full bg-gradient-to-r from-[#ffb38a] to-[#ff7eb6] px-5 py-2.5 text-sm font-bold text-[#1a1024] transition hover:brightness-110 disabled:opacity-40";
 
-function Projects({ query }) {
-  const found = PROJECTS.filter((p) => match(`${p.title} ${p.host}`, query));
+const dayKey = (t) => new Date(t).toLocaleDateString("ru-RU");
+const timeOf = (t) => new Date(t).toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" });
 
+function useStored(key, init) {
+  const [v, setV] = useState(() => {
+    try {
+      return JSON.parse(localStorage.getItem(key)) ?? init;
+    } catch {
+      return init;
+    }
+  });
+  const [err, setErr] = useState("");
+  useEffect(() => {
+    try {
+      localStorage.setItem(key, JSON.stringify(v));
+      setErr("");
+    } catch {
+      setErr("Joy yetmadi: eski postlarni o‘chiring.");
+    }
+  }, [key, v]);
+  return [v, setV, err];
+}
+
+const compress = (file, max = 900) =>
+  new Promise((resolve, reject) => {
+    const img = new Image();
+    const url = URL.createObjectURL(file);
+    img.onload = () => {
+      const k = Math.min(1, max / Math.max(img.width, img.height));
+      const c = document.createElement("canvas");
+      c.width = img.width * k;
+      c.height = img.height * k;
+      c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(url);
+      resolve(c.toDataURL("image/jpeg", 0.72));
+    };
+    img.onerror = reject;
+    img.src = url;
+  });
+
+function since(from, now) {
+  let y = now.getFullYear() - from.getFullYear();
+  let m = now.getMonth() - from.getMonth();
+  let d = now.getDate() - from.getDate();
+  let h = now.getHours() - from.getHours();
+  let mi = now.getMinutes() - from.getMinutes();
+  let s = now.getSeconds() - from.getSeconds();
+  if (s < 0) { s += 60; mi--; }
+  if (mi < 0) { mi += 60; h--; }
+  if (h < 0) { h += 24; d--; }
+  if (d < 0) { d += new Date(now.getFullYear(), now.getMonth(), 0).getDate(); m--; }
+  if (m < 0) { m += 12; y--; }
+  return [[y, "yil"], [m, "oy"], [d, "kun"], [h, "soat"], [mi, "daq"], [s, "son"]];
+}
+
+function AgeCounter() {
+  const [now, setNow] = useState(new Date());
+  useEffect(() => {
+    const t = setInterval(() => setNow(new Date()), 1000);
+    return () => clearInterval(t);
+  }, []);
   return (
-    <section className="mt-14">
-      <h2 className="mb-4 text-xl font-semibold">Loyihalarim</h2>
-      {found.length === 0 && (
-        <p className="text-[var(--muted)]">“{query}” bo‘yicha loyiha topilmadi.</p>
-      )}
-      <div className="grid gap-4 sm:grid-cols-2">
-        {found.map((p) => (
-          <a
-            key={p.host}
-            href={`https://${p.host}/`}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="flex min-h-40 flex-col justify-between gap-6 rounded-3xl border border-[var(--line)] bg-[var(--card)] p-6 transition hover:-translate-y-1 hover:border-[var(--accent)]"
-          >
-            <span className="text-2xl font-bold leading-tight">{p.title}</span>
-            <span className="break-all font-mono text-sm text-[var(--muted)]">{p.host} ↗</span>
-          </a>
-        ))}
-      </div>
-    </section>
+    <dl className="mt-6 grid grid-cols-6 divide-x divide-white/10 rounded-2xl border border-white/10 bg-black/20 py-3">
+      {since(BIRTH, now).map(([n, label]) => (
+        <div key={label} className="flex flex-col-reverse">
+          <dt className="text-[11px] text-white/45">{label}</dt>
+          <dd className="display text-xl font-extrabold tabular-nums text-[#ffb38a]">{n}</dd>
+        </div>
+      ))}
+    </dl>
   );
 }
 
-function Shell({ children }) {
-  const [query, setQuery] = useState("");
-  const [theme, setTheme] = useState(() => {
-    try {
-      return localStorage.getItem("theme") === "light" ? "light" : "dark";
-    } catch {
-      return "dark";
-    }
-  });
-
-  useEffect(() => {
-    try {
-      localStorage.setItem("theme", theme);
-    } catch {}
-  }, [theme]);
-
-  const link = ({ isActive }) =>
-    `rounded-full px-4 py-2 text-sm font-semibold ${isActive ? "bg-[var(--accent)] text-[var(--bg)]" : "text-[var(--muted)]"}`;
-
+function MusicRow() {
+  const audio = useRef(null);
+  const [playing, setPlaying] = useState(false);
+  const toggle = () => {
+    if (playing) return audio.current.pause();
+    audio.current.play().catch(() => {});
+  };
   return (
-    <div style={THEMES[theme]} className="min-h-screen bg-[var(--bg)] text-[var(--text)] transition-colors">
-      <header className="sticky top-0 z-10 border-b border-[var(--line)] bg-[var(--bg)]">
-        <div className="mx-auto flex max-w-3xl flex-wrap items-center gap-3 px-5 py-3">
-          <nav className="flex gap-1">
-            <NavLink to="/" end className={link}>Bosh sahifa</NavLink>
-            <NavLink to="/news" className={link}>Yangiliklar</NavLink>
-          </nav>
-          <button
-            type="button"
-            onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
-            aria-label={theme === "dark" ? "Yorug‘ rejim" : "Tungi rejim"}
-            className="ml-auto rounded-full border border-[var(--line)] p-2.5 sm:order-last sm:ml-0"
-          >
-            {theme === "dark" ? <Sun size={18} /> : <Moon size={18} />}
+    <div className="mt-4 inline-flex items-center gap-3 rounded-full border border-white/10 bg-white/5 px-4 py-2 text-sm font-semibold">
+      <span aria-hidden>🎧</span>
+      {MUSIC.title}
+      {MUSIC.src && (
+        <>
+          <audio ref={audio} src={MUSIC.src} loop onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} />
+          <button type="button" onClick={toggle} aria-label={playing ? "To‘xtatish" : "Ijro etish"} className="text-[#ff7eb6]">
+            {playing ? <Pause size={18} fill="currentColor" /> : <Play size={18} fill="currentColor" />}
           </button>
-          <label className="flex w-full items-center gap-2 rounded-full border border-[var(--line)] bg-[var(--card)] px-4 py-2 focus-within:border-[var(--accent)] sm:ml-auto sm:w-60">
-            <Search size={16} className="text-[var(--muted)]" />
-            <input
-              type="search"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Qidirish..."
-              aria-label="Qidirish"
-              className="w-full min-w-0 bg-transparent text-base outline-none"
-            />
-          </label>
-        </div>
-      </header>
-      <main className="mx-auto max-w-3xl px-5 py-14">{children(query)}</main>
+        </>
+      )}
     </div>
   );
 }
 
-const SKILLS = ["React", "Django", "HTML", "Flutter"];
-
-function Comments() {
-  const [list, setList] = useState(() => {
-    try {
-      const saved = JSON.parse(localStorage.getItem("comments"));
-      return Array.isArray(saved) ? saved : [];
-    } catch {
-      return [];
-    }
-  });
-  const [name, setName] = useState("");
-  const [text, setText] = useState("");
-  const [error, setError] = useState("");
-
-  useEffect(() => {
-    try {
-      localStorage.setItem("comments", JSON.stringify(list));
-    } catch {}
-  }, [list]);
-
-  const send = () => {
-    if (!name.trim() || !text.trim()) return setError("Ism va fikrni yozing.");
-    setList((old) => [{ id: Date.now(), name: name.trim(), text: text.trim() }, ...old]);
-    setText("");
-    setError("");
-  };
-
-  const field = "w-full rounded-2xl border border-[var(--line)] bg-[var(--card)] px-4 py-3 outline-none focus:border-[var(--accent)]";
-
+function LinksPager() {
+  const [page, setPage] = useState(0);
   return (
-    <section className="mt-14">
-      <h2 className="mb-4 text-xl font-semibold">Fikrlar</h2>
-      <div className="grid gap-3">
-        <input className={field} value={name} maxLength={40} onChange={(e) => setName(e.target.value)} placeholder="Ismingiz" aria-label="Ismingiz" />
-        <textarea className={field} value={text} maxLength={500} rows={3} onChange={(e) => setText(e.target.value)} placeholder="Fikringizni yozing" aria-label="Fikringiz" />
-        <button type="button" onClick={send} className="justify-self-start rounded-full bg-[var(--accent)] px-6 py-3 font-bold text-[var(--bg)]">
-          Fikr qoldirish
-        </button>
-        {error && <p role="alert" className="text-[var(--muted)]">{error}</p>}
-      </div>
-      <ul className="mt-6 grid gap-3">
-        {list.map((c) => (
-          <li key={c.id} className="rounded-2xl border border-[var(--line)] bg-[var(--card)] p-4">
-            <strong>{c.name}</strong>
-            <p className="mt-1 whitespace-pre-wrap break-words text-[var(--muted)]">{c.text}</p>
+    <div className="mt-6">
+      <ul className="grid gap-3">
+        {LINK_PAGES[page].map((l) => (
+          <li key={l.name}>
+            <a
+              href={l.url}
+              target={l.url.startsWith("http") ? "_blank" : undefined}
+              rel="noopener noreferrer"
+              className="flex items-center gap-3 rounded-2xl border border-white/10 bg-white/5 p-2.5 transition hover:border-white/30 hover:bg-white/10"
+            >
+              <span className="grid h-12 w-12 shrink-0 place-items-center rounded-xl text-white" style={{ background: l.color }}>
+                <l.icon size={23} />
+              </span>
+              <span className="min-w-0 flex-1 font-bold">{l.name}</span>
+              <span className="rounded-lg bg-white p-1" aria-hidden>
+                <QRCodeSVG value={l.url} size={40} />
+              </span>
+            </a>
           </li>
         ))}
       </ul>
-    </section>
+      <div className="mt-4 flex justify-center">
+        {LINK_PAGES.map((_, i) => (
+          <button key={i} type="button" onClick={() => setPage(i)} aria-label={`${i + 1}-sahifa`} aria-current={i === page} className="p-2">
+            <span className={`block h-2 rounded-full transition-all ${i === page ? "w-8 bg-[#ffb38a]" : "w-2 bg-white/30"}`} />
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function Post({ p, admin, liked, onLike, onDelete }) {
+  return (
+    <article className={`${glass} overflow-hidden p-2`}>
+      {p.image && <img src={p.image} alt="" className="w-full rounded-2xl object-cover" />}
+      {p.text && <p className="whitespace-pre-wrap break-words px-3 pt-3 leading-relaxed text-white/90">{p.text}</p>}
+      <div className="flex items-center justify-between px-3 pt-2 text-sm text-white/40">
+        <time>{timeOf(p.time)}</time>
+        <div className="flex">
+          {admin && (
+            <button type="button" onClick={onDelete} aria-label="O‘chirish" className="p-2 hover:text-red-400">
+              <Trash2 size={17} />
+            </button>
+          )}
+          <button type="button" onClick={onLike} aria-pressed={liked} aria-label="Yoqdi" className={`flex items-center gap-1.5 p-2 transition active:scale-125 ${liked ? "text-[#ff7eb6]" : ""}`}>
+            <Heart size={18} fill={liked ? "currentColor" : "none"} />
+            {p.likes > 0 && p.likes}
+          </button>
+        </div>
+      </div>
+    </article>
+  );
+}
+
+function Composer({ onAdd }) {
+  const [text, setText] = useState("");
+  const [image, setImage] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const pick = async (e) => {
+    const f = e.target.files?.[0];
+    e.target.value = "";
+    if (!f) return;
+    setBusy(true);
+    try {
+      setImage(await compress(f));
+    } catch {}
+    setBusy(false);
+  };
+  const submit = () => {
+    onAdd({ id: Date.now(), time: Date.now(), text: text.trim(), image, likes: 0 });
+    setText("");
+    setImage(null);
+  };
+  return (
+    <div className={`${glass} mb-4 grid gap-3 p-3`}>
+      <textarea value={text} onChange={(e) => setText(e.target.value)} rows={3} maxLength={500} placeholder="Bugun nima bo‘ldi?" aria-label="Post matni" className={`${field} w-full resize-none`} />
+      {image && <img src={image} alt="" className="max-h-40 rounded-xl object-cover" />}
+      <div className="flex items-center justify-between">
+        <label className="flex cursor-pointer items-center gap-2 text-sm font-semibold text-[#ffb38a]">
+          <ImagePlus size={18} />
+          {busy ? "Yuklanmoqda..." : "Rasm qo‘shish"}
+          <input type="file" accept="image/*" hidden onChange={pick} />
+        </label>
+        <button type="button" onClick={submit} disabled={busy || (!text.trim() && !image)} className={primary}>Joylash</button>
+      </div>
+    </div>
   );
 }
 
 export function Home() {
+  const [posts, setPosts, err] = useStored("diary-posts", []);
+  const [liked, setLiked] = useStored("diary-liked", []);
+  const [avatar, setAvatar] = useStored("diary-avatar", "");
+  const [admin, setAdmin] = useState(false);
+  const [pin, setPin] = useState("");
+  const [from, setFrom] = useState("");
+  const [to, setTo] = useState("");
+
+  const today = dayKey(Date.now());
+  const sorted = [...posts].sort((a, b) => b.time - a.time);
+  const todays = sorted.filter((p) => dayKey(p.time) === today);
+  const groups = sorted.reduce((acc, p) => {
+    const k = dayKey(p.time);
+    const d = new Date(p.time).setHours(0, 0, 0, 0);
+    if (k === today) return acc;
+    if (from && d < new Date(`${from}T00:00:00`)) return acc;
+    if (to && d > new Date(`${to}T00:00:00`)) return acc;
+    (acc[k] ||= []).push(p);
+    return acc;
+  }, {});
+
+  const like = (id) => {
+    const has = liked.includes(id);
+    setLiked(has ? liked.filter((x) => x !== id) : [...liked, id]);
+    setPosts(posts.map((p) => (p.id === id ? { ...p, likes: Math.max(0, p.likes + (has ? -1 : 1)) } : p)));
+  };
+  const renderPost = (p) => (
+    <Post key={p.id} p={p} admin={admin} liked={liked.includes(p.id)} onLike={() => like(p.id)} onDelete={() => setPosts(posts.filter((x) => x.id !== p.id))} />
+  );
+  const setPhoto = async (e) => {
+    const f = e.target.files?.[0];
+    if (!f) return;
+    try {
+      setAvatar(await compress(f, 300));
+    } catch {}
+  };
+
+  const heading = "display mb-4 text-2xl font-extrabold tracking-tight";
+  const empty = "rounded-3xl border border-dashed border-white/15 px-5 py-10 text-center text-sm text-white/45";
+
   return (
-    <Shell>
-      {(query) => {
-        const skills = SKILLS.filter((s) => match(s, query));
+    <div className="diary relative isolate min-h-screen overflow-x-clip bg-[#100b1d] text-[#f6f1ff]">
+      <style>{FONTS}</style>
+      <div aria-hidden className="pointer-events-none fixed inset-0 -z-10 bg-[radial-gradient(60rem_40rem_at_50%_-10%,rgba(131,58,180,.45),transparent),radial-gradient(40rem_30rem_at_100%_100%,rgba(225,48,108,.2),transparent)]" />
 
-        return (
-          <>
-            <h1 className="text-5xl font-extrabold leading-none tracking-tighter sm:text-7xl">
-              Erkinov<br />Ziyodullo
+      {/* telefon: 1 ustun, planshet: 2, katta ekran: 3 */}
+      <main className="mx-auto grid max-w-[1360px] items-start gap-8 px-4 py-6 md:grid-cols-[360px_1fr] md:px-6 md:py-10 xl:grid-cols-[1fr_420px_1fr]">
+        <section className="mx-auto w-full max-w-md md:row-span-2 xl:col-start-2 xl:row-span-1 xl:row-start-1">
+          <div className={`${glass} !rounded-[2.5rem] px-5 pb-4 pt-9 text-center shadow-2xl shadow-black/40`}>
+            <label className={`relative mx-auto block h-36 w-36 ${admin ? "cursor-pointer" : ""}`}>
+              <span aria-hidden className="absolute inset-0 rounded-full bg-[conic-gradient(#ffb38a,#ff7eb6,#8b5cf6,#ffb38a)] motion-safe:animate-[spin_8s_linear_infinite]" />
+              <span className="display absolute inset-1 grid place-items-center overflow-hidden rounded-full border-4 border-[#1a1230] bg-[#241942] text-5xl font-extrabold">
+                {avatar ? <img src={avatar} alt={NAME} className="h-full w-full object-cover" /> : NAME[0]}
+              </span>
+              {admin && <input type="file" accept="image/*" hidden onChange={setPhoto} />}
+            </label>
+            <h1 className="display mt-5 text-3xl font-extrabold leading-tight tracking-tight">
+              {NAME} <BadgeCheck size={22} className="inline text-sky-400" aria-label="Tasdiqlangan" />
             </h1>
-            <p className="mt-5 text-lg text-[var(--muted)]">
-              Dasturchi: veb-saytlar va mobil ilovalar yarataman.
-            </p>
-            <a
-              href="tel:+998950571017"
-              className="mt-8 inline-block rounded-full bg-[var(--accent)] px-6 py-3 font-bold text-[var(--bg)]"
-            >
-              +998 95 057 10 17
-            </a>
+            <p className="mt-2 text-white/65">{STATUS}</p>
+            <MusicRow />
+            <AgeCounter />
+            <LinksPager />
+          </div>
 
-            <section className="mt-14">
-              <h2 className="mb-4 text-xl font-semibold">Ko‘nikmalar</h2>
-              <div className="flex flex-wrap gap-3">
-                {skills.map((s) => (
-                  <span key={s} className="rounded-2xl border border-[var(--line)] bg-[var(--card)] px-5 py-3 font-mono font-bold">
-                    {`<${s} />`}
-                  </span>
-                ))}
-                {skills.length === 0 && (
-                  <p className="text-[var(--muted)]">“{query}” bo‘yicha ko‘nikma topilmadi.</p>
-                )}
-              </div>
-            </section>
+          <div className="mt-4 text-center">
+            {admin ? (
+              <button type="button" onClick={() => setAdmin(false)} className="text-sm text-white/55 underline">Admin rejimidan chiqish</button>
+            ) : (
+              <form
+                className="inline-flex items-center gap-2"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (pin === ADMIN_PIN) setAdmin(true);
+                  setPin("");
+                }}
+              >
+                <input type="password" inputMode="numeric" value={pin} onChange={(e) => setPin(e.target.value)} placeholder="Admin PIN" aria-label="Admin PIN" className={`${field} w-36 !rounded-full`} />
+                <button className="px-3 py-2 text-sm text-white/55">Kirish</button>
+              </form>
+            )}
+          </div>
+        </section>
 
-            <Projects query={query} />
-            <Comments />
-          </>
-        );
-      }}
-    </Shell>
+        <section className="min-w-0 xl:col-start-1 xl:row-start-1">
+          <h2 className={heading}>Bugungi kundalik</h2>
+          {admin && <Composer onAdd={(p) => setPosts([p, ...posts])} />}
+          {todays.length ? <div className="grid gap-4">{todays.map(renderPost)}</div> : <p className={empty}>Bugun hali matn yo‘q</p>}
+          {err && <p role="alert" className="mt-3 text-sm text-red-400">{err}</p>}
+        </section>
+
+        <section className="min-w-0 xl:col-start-3 xl:row-start-1">
+          <h2 className={heading}>Oldingi kunlar</h2>
+          <div className="mb-5 grid grid-cols-2 gap-3">
+            <input type="date" value={from} max={to || undefined} onChange={(e) => setFrom(e.target.value)} aria-label="Boshlanish sanasi" className={`${field} w-full min-w-0`} />
+            <input type="date" value={to} min={from || undefined} onChange={(e) => setTo(e.target.value)} aria-label="Tugash sanasi" className={`${field} w-full min-w-0`} />
+          </div>
+          {!Object.keys(groups).length && <p className={empty}>Matnlar topilmadi</p>}
+          {Object.entries(groups).map(([day, list]) => (
+            <div key={day} className="relative mb-6 border-l border-white/15 pl-5">
+              <span aria-hidden className="absolute -left-[6px] top-1 h-3 w-3 rounded-full bg-[#ffb38a] ring-4 ring-[#ffb38a]/20" />
+              <h3 className="mb-3 text-sm font-bold text-white/70">{day}</h3>
+              <div className="grid gap-4">{list.map(renderPost)}</div>
+            </div>
+          ))}
+        </section>
+      </main>
+    </div>
   );
 }
 
