@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { QRCodeSVG } from "qrcode.react";
 import { Link } from "react-router-dom";
 import yorMusic from "./yor.mp3";
-import prichinMusic from "./Xcho_Пабло_Mr_Lambo_100_причин_Official_Audio.mp3";
+import prichinMusic from "./prichin.mp3";
 import { BadgeCheck, BookOpen, Code2, Github, Globe, Heart, ImagePlus, Instagram, Pause, Phone, Play, Send, SkipBack, SkipForward, Trash2 } from "lucide-react";
 
 /* ====== SHU YERNI O‘ZINGIZGA MOSLANG ====== */
