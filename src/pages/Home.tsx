@@ -2,15 +2,19 @@ import { useEffect, useRef, useState } from "react";
 import { QRCodeSVG } from "qrcode.react";
 import { Link } from "react-router-dom";
 import yorMusic from "./yor.mp3";
-import { BadgeCheck, BookOpen, Code2, Github, Globe, Heart, ImagePlus, Instagram, Pause, Phone, Play, Send, Trash2 } from "lucide-react";
+import prichinMusic from "./Xcho_Пабло_Mr_Lambo_100_причин_Official_Audio.mp3";
+import { BadgeCheck, BookOpen, Code2, Github, Globe, Heart, ImagePlus, Instagram, Pause, Phone, Play, Send, SkipBack, SkipForward, Trash2 } from "lucide-react";
 
 /* ====== SHU YERNI O‘ZINGIZGA MOSLANG ====== */
 const ADMIN_PIN = "2005"; // faqat tasodifiy odamlardan himoya, haqiqiy xavfsizlik emas
 const NAME = "Erkinov Ziyodullo";
 const STATUS = "ps: veb va mobil ilovalar yarataman";
 const BIRTH = new Date("2005-06-29T00:00:00");
-// yor.mp3 shu fayl yonida (src/pages) turishi kerak
-const MUSIC = { title: "G‘aybulla Tursunov - Yor", src: yorMusic };
+// mp3 fayllar shu fayl yonida (src/pages) turishi kerak
+const TRACKS = [
+  { title: "Yor", artist: "G‘aybulla Tursunov", src: yorMusic },
+  { title: "100 причин", artist: "Xcho, Пабло, Mr Lambo", src: prichinMusic },
+];
 
 const LINKS = [
   { name: "Telegram", url: "https://t.me/erkinovziyodullo", icon: Send, color: "#229ed9" },
@@ -29,7 +33,9 @@ const PROJECTS = [
 
 const FONTS = `@import url('https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;800&family=Manrope:wght@400;600;700&display=swap');
 .diary{font-family:Manrope,system-ui,sans-serif;color-scheme:dark}
-.display{font-family:'Bricolage Grotesque',Manrope,sans-serif}`;
+.display{font-family:'Bricolage Grotesque',Manrope,sans-serif}
+@keyframes eq{from{transform:scaleY(.2)}to{transform:scaleY(1)}}
+@keyframes slide{from{opacity:0;transform:translateX(16px)}}`;
 
 const glass = "rounded-3xl border border-white/10 bg-white/[0.05] backdrop-blur-xl";
 const field = "rounded-2xl border border-white/10 bg-black/25 px-4 py-2.5 text-base outline-none placeholder:text-white/35 focus:border-[#ffb38a]";
@@ -108,25 +114,84 @@ function AgeCounter() {
   );
 }
 
-function MusicRow() {
+const mmss = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+
+function Player() {
   const audio = useRef(null);
+  const want = useRef(false); // trek almashganda davom ettirish kerakmi
+  const [i, setI] = useState(0);
   const [playing, setPlaying] = useState(false);
-  const toggle = () => {
-    if (playing) return audio.current.pause();
-    audio.current.play().catch(() => {});
+  const [time, setTime] = useState(0);
+  const [dur, setDur] = useState(0);
+  const track = TRACKS[i];
+  const play = () => audio.current.play().catch(() => {});
+
+  useEffect(() => {
+    if (want.current) play();
+  }, [i]);
+
+  const go = (next, auto = playing) => {
+    want.current = auto;
+    setTime(0);
+    setDur(0);
+    setI((next + TRACKS.length) % TRACKS.length);
   };
+  const skip = "rounded-full p-3 text-white/70 transition hover:bg-white/10 hover:text-white active:scale-90";
+
   return (
-    <div className="mt-4 inline-flex items-center gap-3 rounded-full border border-white/10 bg-white/5 px-4 py-2 text-sm font-semibold">
-      <span aria-hidden>🎧</span>
-      {MUSIC.title}
-      {MUSIC.src && (
-        <>
-          <audio ref={audio} src={MUSIC.src} loop onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} />
-          <button type="button" onClick={toggle} aria-label={playing ? "To‘xtatish" : "Ijro etish"} className="text-[#ff7eb6]">
-            {playing ? <Pause size={18} fill="currentColor" /> : <Play size={18} fill="currentColor" />}
-          </button>
-        </>
-      )}
+    <div className="mt-6 rounded-3xl border border-white/10 bg-black/25 p-4">
+      <audio
+        ref={audio}
+        src={track.src}
+        preload="metadata"
+        onPlay={() => setPlaying(true)}
+        onPause={() => setPlaying(false)}
+        onTimeUpdate={(e) => setTime(e.currentTarget.currentTime)}
+        onLoadedMetadata={(e) => setDur(e.currentTarget.duration)}
+        onEnded={() => go(i + 1, true)}
+      />
+      <div className="flex items-center gap-3 text-left">
+        <span aria-hidden className={`grid h-14 w-14 shrink-0 place-items-center rounded-full bg-[repeating-radial-gradient(#2a1c4d_0_3px,#140d28_3px_6px)] ring-2 ring-[#ff7eb6]/60 motion-safe:animate-[spin_4s_linear_infinite] ${playing ? "" : "[animation-play-state:paused]"}`}>
+          <span className="h-5 w-5 rounded-full bg-gradient-to-br from-[#ffb38a] to-[#ff7eb6]" />
+        </span>
+        <div key={i} className="min-w-0 flex-1 motion-safe:animate-[slide_.4s_ease-out]">
+          <p className="truncate font-bold">{track.title}</p>
+          <p className="truncate text-sm text-white/55">{track.artist}</p>
+        </div>
+        <div aria-hidden className="flex h-6 items-end gap-1">
+          {[0, 0.3, 0.15, 0.45].map((delay) => (
+            <span key={delay} className="h-full w-1 origin-bottom rounded-full bg-[#ffb38a]" style={playing ? { animation: `eq .8s ${delay}s ease-in-out infinite alternate` } : { transform: "scaleY(.2)" }} />
+          ))}
+        </div>
+      </div>
+
+      <input type="range" min={0} max={dur || 0} step="any" value={time} onChange={(e) => (audio.current.currentTime = Number(e.target.value))} aria-label="Qo‘shiq vaqti" className="mt-4 w-full accent-[#ff7eb6]" />
+      <div className="flex justify-between text-xs tabular-nums text-white/45">
+        <span>{mmss(time)}</span>
+        <span>{mmss(dur)}</span>
+      </div>
+
+      <div className="flex items-center justify-center gap-4">
+        <button type="button" onClick={() => go(i - 1)} aria-label="Oldingi qo‘shiq" className={skip}>
+          <SkipBack size={22} fill="currentColor" />
+        </button>
+        <button type="button" onClick={() => (playing ? audio.current.pause() : play())} aria-label={playing ? "To‘xtatish" : "Ijro etish"} className={`${primary} grid h-14 w-14 place-items-center !p-0 active:scale-90`}>
+          {playing ? <Pause size={24} fill="currentColor" /> : <Play size={24} fill="currentColor" />}
+        </button>
+        <button type="button" onClick={() => go(i + 1)} aria-label="Keyingi qo‘shiq" className={skip}>
+          <SkipForward size={22} fill="currentColor" />
+        </button>
+      </div>
+
+      <ul className="mt-3 grid gap-1 text-left text-sm">
+        {TRACKS.map((t, n) => (
+          <li key={t.title}>
+            <button type="button" onClick={() => (n === i ? play() : go(n, true))} aria-current={n === i} className={`w-full truncate rounded-xl px-3 py-2 text-left transition ${n === i ? "bg-white/10 font-bold text-[#ffb38a]" : "text-white/60 hover:bg-white/5"}`}>
+              {t.title} <span className="font-normal text-white/40">{t.artist}</span>
+            </button>
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }
@@ -275,8 +340,9 @@ export function Home() {
               {NAME} <BadgeCheck size={22} className="inline text-sky-400" aria-label="Tasdiqlangan" />
             </h1>
             <p className="mt-2 text-white/65">{STATUS}</p>
-            <MusicRow />
+            <Player />
             <AgeCounter />
+            <p className="mt-2 text-sm text-white/45">2005-yil 29-iyunda tug‘ilgan</p>
             <div className="mt-6">
               <LinkList items={LINKS} />
             </div>
