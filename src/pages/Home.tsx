@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { QRCodeSVG } from "qrcode.react";
 import { Link } from "react-router-dom";
 import yorMusic from "./yor.mp3";
-import prichinMusic from "./prichin.mp3";
+import prichinMusic from "./Xcho_Пабло_Mr_Lambo_100_причин_Official_Audio.mp3";
 import { BadgeCheck, BookOpen, Code2, Github, Globe, Heart, ImagePlus, Instagram, Pause, Phone, Play, Send, SkipBack, SkipForward, Trash2 } from "lucide-react";
 
 /* ====== SHU YERNI O‘ZINGIZGA MOSLANG ====== */
@@ -35,6 +35,8 @@ const FONTS = `@import url('https://fonts.googleapis.com/css2?family=Bricolage+G
 .diary{font-family:Manrope,system-ui,sans-serif;color-scheme:dark}
 .display{font-family:'Bricolage Grotesque',Manrope,sans-serif}
 @keyframes eq{from{transform:scaleY(.2)}to{transform:scaleY(1)}}
+@keyframes snow{to{transform:translate(var(--drift),105vh)}}
+@keyframes blink{50%{opacity:.3}}
 @keyframes slide{from{opacity:0;transform:translateX(16px)}}`;
 
 const glass = "rounded-3xl border border-white/10 bg-white/[0.05] backdrop-blur-xl";
@@ -114,6 +116,31 @@ function AgeCounter() {
   );
 }
 
+// Qor: joylashuvlar bir marta hisoblanadi, shuning uchun qayta chizilganda sakramaydi
+const FLAKES = Array.from({ length: 60 }, (_, n) => ({
+  left: `${(n * 37.7) % 100}%`,
+  size: 2 + (n % 4) * 1.5,
+  time: 8 + ((n * 7) % 11),
+  delay: -((n * 13) % 19),
+  drift: `${((n % 7) - 3) * 14}px`,
+}));
+
+function Snow() {
+  return (
+    <div aria-hidden className="pointer-events-none fixed inset-0 z-20 overflow-hidden motion-reduce:hidden">
+      {FLAKES.map((f, n) => (
+        <span
+          key={n}
+          className="absolute -top-3 rounded-full bg-white/80 shadow-[0_0_6px_rgba(255,255,255,.8)]"
+          style={{ left: f.left, width: f.size, height: f.size, "--drift": f.drift, animation: `snow ${f.time}s ${f.delay}s linear infinite` }}
+        />
+      ))}
+    </div>
+  );
+}
+
+const LIGHTS = ["#ff5d6c", "#ffd166", "#4ade80", "#60a5fa"];
+
 const mmss = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 
 function Player() {
@@ -139,7 +166,13 @@ function Player() {
   const skip = "rounded-full p-3 text-white/70 transition hover:bg-white/10 hover:text-white active:scale-90";
 
   return (
-    <div className="mt-6 rounded-3xl border border-white/10 bg-black/25 p-4">
+    <div className="relative mt-6 rounded-3xl border border-[#ffd166]/30 bg-gradient-to-b from-[#3a1030]/80 to-[#0d1b2e]/80 p-4 pt-6 shadow-[0_0_40px_rgba(255,93,108,.18)]">
+      <div aria-hidden className="absolute inset-x-5 -top-1.5 flex justify-between border-t border-white/20">
+        {Array.from({ length: 12 }, (_, n) => {
+          const color = LIGHTS[n % LIGHTS.length];
+          return <span key={n} className="mt-0.5 h-3 w-2 rounded-full motion-safe:animate-[blink_1.6s_ease-in-out_infinite]" style={{ background: color, boxShadow: `0 0 10px ${color}`, animationDelay: `${(n % 4) * 0.4}s` }} />;
+        })}
+      </div>
       <audio
         ref={audio}
         src={track.src}
@@ -150,22 +183,20 @@ function Player() {
         onLoadedMetadata={(e) => setDur(e.currentTarget.duration)}
         onEnded={() => go(i + 1, true)}
       />
-      <div className="flex items-center gap-3 text-left">
-        <span aria-hidden className={`grid h-14 w-14 shrink-0 place-items-center rounded-full bg-[repeating-radial-gradient(#2a1c4d_0_3px,#140d28_3px_6px)] ring-2 ring-[#ff7eb6]/60 motion-safe:animate-[spin_4s_linear_infinite] ${playing ? "" : "[animation-play-state:paused]"}`}>
-          <span className="h-5 w-5 rounded-full bg-gradient-to-br from-[#ffb38a] to-[#ff7eb6]" />
-        </span>
-        <div key={i} className="min-w-0 flex-1 motion-safe:animate-[slide_.4s_ease-out]">
-          <p className="truncate font-bold">{track.title}</p>
-          <p className="truncate text-sm text-white/55">{track.artist}</p>
-        </div>
-        <div aria-hidden className="flex h-6 items-end gap-1">
-          {[0, 0.3, 0.15, 0.45].map((delay) => (
-            <span key={delay} className="h-full w-1 origin-bottom rounded-full bg-[#ffb38a]" style={playing ? { animation: `eq .8s ${delay}s ease-in-out infinite alternate` } : { transform: "scaleY(.2)" }} />
-          ))}
-        </div>
+      <span aria-hidden className={`mx-auto grid h-32 w-32 place-items-center rounded-full bg-[repeating-radial-gradient(#2a1c4d_0_3px,#0f0a1f_3px_6px)] ring-4 ring-[#ffd166]/50 transition-shadow duration-700 motion-safe:animate-[spin_5s_linear_infinite] ${playing ? "shadow-[0_0_45px_rgba(255,209,102,.55)]" : "[animation-play-state:paused]"}`}>
+        <span className="grid h-12 w-12 place-items-center rounded-full bg-gradient-to-br from-[#ff5d6c] to-[#ffd166] text-2xl">🎄</span>
+      </span>
+      <div key={i} className="mt-4 motion-safe:animate-[slide_.4s_ease-out]">
+        <p className="display truncate text-xl font-extrabold">{track.title}</p>
+        <p className="truncate text-sm text-white/55">{track.artist}</p>
+      </div>
+      <div aria-hidden className="mt-3 flex h-8 items-end justify-center gap-1">
+        {Array.from({ length: 24 }, (_, n) => (
+          <span key={n} className="h-full w-1 origin-bottom rounded-full bg-gradient-to-t from-[#ff5d6c] to-[#ffd166]" style={playing ? { animation: `eq ${0.5 + (n % 5) * 0.12}s ${(n % 7) * 0.09}s ease-in-out infinite alternate` } : { transform: "scaleY(.15)" }} />
+        ))}
       </div>
 
-      <input type="range" min={0} max={dur || 0} step="any" value={time} onChange={(e) => (audio.current.currentTime = Number(e.target.value))} aria-label="Qo‘shiq vaqti" className="mt-4 w-full accent-[#ff7eb6]" />
+      <input type="range" min={0} max={dur || 0} step="any" value={time} onChange={(e) => (audio.current.currentTime = Number(e.target.value))} aria-label="Qo‘shiq vaqti" className="mt-4 w-full accent-[#ffd166]" />
       <div className="flex justify-between text-xs tabular-nums text-white/45">
         <span>{mmss(time)}</span>
         <span>{mmss(dur)}</span>
@@ -323,6 +354,7 @@ export function Home() {
   return (
     <div className="diary relative isolate min-h-screen overflow-x-clip bg-[#100b1d] text-[#f6f1ff]">
       <style>{FONTS}</style>
+      <Snow />
       <div aria-hidden className="pointer-events-none fixed inset-0 -z-10 bg-[radial-gradient(60rem_40rem_at_50%_-10%,rgba(131,58,180,.45),transparent),radial-gradient(40rem_30rem_at_100%_100%,rgba(225,48,108,.2),transparent)]" />
 
       {/* telefon: 1 ustun, planshet: 2, katta ekran: 3 */}
@@ -340,6 +372,7 @@ export function Home() {
               {NAME} <BadgeCheck size={22} className="inline text-sky-400" aria-label="Tasdiqlangan" />
             </h1>
             <p className="mt-2 text-white/65">{STATUS}</p>
+            <p className="display mt-4 text-lg font-extrabold text-[#ffd166]">Yangi yilingiz muborak, 2027! 🎉</p>
             <Player />
             <AgeCounter />
             <p className="mt-2 text-sm text-white/45">2005-yil 29-iyunda tug‘ilgan</p>
