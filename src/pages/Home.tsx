@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { QRCodeSVG } from "qrcode.react";
 import { Link } from "react-router-dom";
+import yorMusic from "./yor.mp3";
 import { BadgeCheck, BookOpen, Code2, Github, Globe, Heart, ImagePlus, Instagram, Pause, Phone, Play, Send, Trash2 } from "lucide-react";
 
 /* ====== SHU YERNI O‘ZINGIZGA MOSLANG ====== */
@@ -8,8 +9,8 @@ const ADMIN_PIN = "2005"; // faqat tasodifiy odamlardan himoya, haqiqiy xavfsizl
 const NAME = "Erkinov Ziyodullo";
 const STATUS = "ps: veb va mobil ilovalar yarataman";
 const BIRTH = new Date("2005-06-29T00:00:00");
-// mp3 faylni public/music/yo.mp3 ga joylang
-const MUSIC = { title: "G‘aybulla Tursunov - Yo", src: "/music/yo.mp3" };
+// yor.mp3 shu fayl yonida (src/pages) turishi kerak
+const MUSIC = { title: "G‘aybulla Tursunov - Yor", src: yorMusic };
 
 const LINKS = [
   { name: "Telegram", url: "https://t.me/erkinovziyodullo", icon: Send, color: "#229ed9" },
