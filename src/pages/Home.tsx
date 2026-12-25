@@ -1,25 +1,28 @@
 import { useEffect, useRef, useState } from "react";
 import { QRCodeSVG } from "qrcode.react";
-import { BadgeCheck, Code2, Github, Globe, Heart, ImagePlus, Instagram, Pause, Phone, Play, Send, Trash2 } from "lucide-react";
+import { Link } from "react-router-dom";
+import { BadgeCheck, BookOpen, Code2, Github, Globe, Heart, ImagePlus, Instagram, Pause, Phone, Play, Send, Trash2 } from "lucide-react";
 
 /* ====== SHU YERNI O‘ZINGIZGA MOSLANG ====== */
 const ADMIN_PIN = "2005"; // faqat tasodifiy odamlardan himoya, haqiqiy xavfsizlik emas
 const NAME = "Erkinov Ziyodullo";
 const STATUS = "ps: veb va mobil ilovalar yarataman";
 const BIRTH = new Date("2005-06-29T00:00:00");
-const MUSIC = { title: "BTS - Swim", src: "" }; // mp3 yo‘li yozilsa, play tugmasi chiqadi
+// mp3 faylni public/music/yo.mp3 ga joylang
+const MUSIC = { title: "G‘aybulla Tursunov - Yo", src: "/music/yo.mp3" };
 
-const LINK_PAGES = [
-  [
-    { name: "Telegram", url: "https://t.me/USERNAME", icon: Send, color: "#229ed9" },
-    { name: "Instagram", url: "https://instagram.com/USERNAME", icon: Instagram, color: "#d6249f" },
-    { name: "GitHub", url: "https://github.com/USERNAME", icon: Github, color: "#3b4252" },
-    { name: "Telefon", url: "tel:+998950571017", icon: Phone, color: "#1f9d55" },
-  ],
-  [
-    { name: "Portfolio", url: "https://erkinov-ziyodullo.uz/", icon: Globe, color: "#3b63e6" },
-    { name: "O‘quv markazi CRM", url: "https://o-quv-markazi-crm-tizimi.onrender.com/", icon: Code2, color: "#7c3aed" },
-  ],
+const LINKS = [
+  { name: "Telegram", url: "https://t.me/erkinovziyodullo", icon: Send, color: "#229ed9" },
+  { name: "Instagram", url: "https://www.instagram.com/erkinov_ziyodulla1", icon: Instagram, color: "#d6249f" },
+  { name: "GitHub", url: "https://github.com/ziyodullo1234", icon: Github, color: "#3b4252" },
+  // profil havolangiz bo‘lsa, shu url o‘rniga yozing
+  { name: "Mutolaa", url: "https://apps.apple.com/us/app/mutolaa/id6475738561", icon: BookOpen, color: "#b7791f" },
+  { name: "+998 95 057 10 17", url: "tel:+998950571017", icon: Phone, color: "#1f9d55" },
+];
+
+const PROJECTS = [
+  { name: "Shaxsiy portfolio", url: "https://erkinov-ziyodullo.uz/", icon: Globe, color: "#3b63e6" },
+  { name: "O‘quv markazi CRM tizimi", url: "https://o-quv-markazi-crm-tizimi.onrender.com/", icon: Code2, color: "#7c3aed" },
 ];
 /* ========================================= */
 
@@ -127,38 +130,28 @@ function MusicRow() {
   );
 }
 
-function LinksPager() {
-  const [page, setPage] = useState(0);
+function LinkList({ items }) {
   return (
-    <div className="mt-6">
-      <ul className="grid gap-3">
-        {LINK_PAGES[page].map((l) => (
-          <li key={l.name}>
-            <a
-              href={l.url}
-              target={l.url.startsWith("http") ? "_blank" : undefined}
-              rel="noopener noreferrer"
-              className="flex items-center gap-3 rounded-2xl border border-white/10 bg-white/5 p-2.5 transition hover:border-white/30 hover:bg-white/10"
-            >
-              <span className="grid h-12 w-12 shrink-0 place-items-center rounded-xl text-white" style={{ background: l.color }}>
-                <l.icon size={23} />
-              </span>
-              <span className="min-w-0 flex-1 font-bold">{l.name}</span>
-              <span className="rounded-lg bg-white p-1" aria-hidden>
-                <QRCodeSVG value={l.url} size={40} />
-              </span>
-            </a>
-          </li>
-        ))}
-      </ul>
-      <div className="mt-4 flex justify-center">
-        {LINK_PAGES.map((_, i) => (
-          <button key={i} type="button" onClick={() => setPage(i)} aria-label={`${i + 1}-sahifa`} aria-current={i === page} className="p-2">
-            <span className={`block h-2 rounded-full transition-all ${i === page ? "w-8 bg-[#ffb38a]" : "w-2 bg-white/30"}`} />
-          </button>
-        ))}
-      </div>
-    </div>
+    <ul className="grid gap-3">
+      {items.map((l) => (
+        <li key={l.name}>
+          <a
+            href={l.url}
+            target={l.url.startsWith("http") ? "_blank" : undefined}
+            rel="noopener noreferrer"
+            className="flex items-center gap-3 rounded-2xl border border-white/10 bg-white/5 p-2.5 text-left transition hover:border-white/30 hover:bg-white/10"
+          >
+            <span className="grid h-12 w-12 shrink-0 place-items-center rounded-xl text-white" style={{ background: l.color }}>
+              <l.icon size={23} />
+            </span>
+            <span className="min-w-0 flex-1 font-bold">{l.name}</span>
+            <span className="rounded-lg bg-white p-1" aria-hidden>
+              <QRCodeSVG value={l.url} size={40} />
+            </span>
+          </a>
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -283,7 +276,12 @@ export function Home() {
             <p className="mt-2 text-white/65">{STATUS}</p>
             <MusicRow />
             <AgeCounter />
-            <LinksPager />
+            <div className="mt-6">
+              <LinkList items={LINKS} />
+            </div>
+            <h2 className="display mb-3 mt-7 text-xl font-extrabold">Loyihalarim</h2>
+            <LinkList items={PROJECTS} />
+            <Link to="/news" className={`${primary} my-2 block`}>Yangiliklar</Link>
           </div>
 
           <div className="mt-4 text-center">
