@@ -1,170 +1,125 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { ArrowLeft, ImagePlus, Search, Send, Trash2 } from "lucide-react";
+import { ArrowLeft, Sparkles } from "lucide-react";
 
-const ADMIN_PIN = "2005"; // faqat tasodifiy odamlardan himoya, haqiqiy xavfsizlik emas
-const TELEGRAM = "https://t.me/erkinovziyodullo";
+const QUOTES = [
+  {
+    text: "Bir-biringizda o‘zib keting!",
+    sub: "Do‘stingiz muvaffaqiyati — sizning ham muvaffaqiyatingiz. Birga o‘sing, birga yuksaling.",
+    emoji: "🔥",
+  },
+  {
+    text: "Har kuni 1% oldinga — bir yilda 37 barobar!",
+    sub: "Kichik qadamlar katta natijaga olib boradi. To‘xtamang.",
+    emoji: "🚀",
+  },
+  {
+    text: "Sen bugun qilgan mehnating — ertangi senning boyliging.",
+    sub: "Vaqtni behuda o‘tkazma. Har soniya — imkoniyat.",
+    emoji: "💎",
+  },
+  {
+    text: "Hech kim sen uchun orzularingni amalga oshirmaydi.",
+    sub: "O‘zing harakat qil. Bugun — boshlash uchun eng yaxshi kun.",
+    emoji: "⚡",
+  },
+];
 
-const FONTS = `@import url('https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;800&family=Manrope:wght@400;600;700&display=swap');
-.news{font-family:Manrope,system-ui,sans-serif;color-scheme:dark}
-.display{font-family:'Bricolage Grotesque',Manrope,sans-serif}`;
-
-const glass = "rounded-3xl border border-white/10 bg-white/[0.05] backdrop-blur-xl";
-const field = "w-full rounded-2xl border border-white/10 bg-black/25 px-4 py-2.5 text-base outline-none placeholder:text-white/35 focus:border-[#ffb38a]";
-const primary = "rounded-full bg-gradient-to-r from-[#ffb38a] to-[#ff7eb6] px-5 py-2.5 text-sm font-bold text-[#1a1024] transition hover:brightness-110 disabled:opacity-40";
-
-const clean = (s) => s.toLowerCase().replace(/[‘’ʻʼ'`]/g, "").trim();
-const dateOf = (t) => new Date(t).toLocaleDateString("ru-RU");
-
-const compress = (file, max = 1200) =>
-  new Promise((resolve, reject) => {
-    const img = new Image();
-    const url = URL.createObjectURL(file);
-    img.onload = () => {
-      const k = Math.min(1, max / Math.max(img.width, img.height));
-      const c = document.createElement("canvas");
-      c.width = img.width * k;
-      c.height = img.height * k;
-      c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
-      URL.revokeObjectURL(url);
-      resolve(c.toDataURL("image/jpeg", 0.72));
-    };
-    img.onerror = reject;
-    img.src = url;
-  });
-
-function Composer({ onAdd }) {
-  const [title, setTitle] = useState("");
-  const [text, setText] = useState("");
-  const [image, setImage] = useState(null);
-
-  const pick = async (e) => {
-    const f = e.target.files?.[0];
-    e.target.value = "";
-    if (!f) return;
-    try {
-      setImage(await compress(f));
-    } catch {}
-  };
-  const submit = () => {
-    onAdd({ id: Date.now(), title: title.trim(), text: text.trim(), image });
-    setTitle("");
-    setText("");
-    setImage(null);
-  };
-
-  return (
-    <div className={`${glass} mb-8 grid gap-3 p-4`}>
-      <input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={120} placeholder="Sarlavha" aria-label="Sarlavha" className={field} />
-      <textarea value={text} onChange={(e) => setText(e.target.value)} rows={4} placeholder="Yangilik matni" aria-label="Yangilik matni" className={`${field} resize-y`} />
-      {image && <img src={image} alt="" className="max-h-48 rounded-2xl object-cover" />}
-      <div className="flex items-center justify-between">
-        <label className="flex cursor-pointer items-center gap-2 text-sm font-semibold text-[#ffb38a]">
-          <ImagePlus size={18} /> Rasm qo‘shish
-          <input type="file" accept="image/*" hidden onChange={pick} />
-        </label>
-        <button type="button" onClick={submit} disabled={!title.trim() || !text.trim()} className={primary}>Joylash</button>
-      </div>
-    </div>
-  );
-}
-
-export function News() {
-  const [items, setItems] = useState(() => {
-    try {
-      return JSON.parse(localStorage.getItem("news-items")) ?? [];
-    } catch {
-      return [];
-    }
-  });
-  const [err, setErr] = useState("");
-  const [query, setQuery] = useState("");
-  const [admin, setAdmin] = useState(false);
-  const [pin, setPin] = useState("");
+export default function Motivation() {
+  const [idx, setIdx] = useState(0);
+  const [fade, setFade] = useState(false);
 
   useEffect(() => {
-    try {
-      localStorage.setItem("news-items", JSON.stringify(items));
-      setErr("");
-    } catch {
-      setErr("Joy yetmadi: eski yangiliklarni o‘chiring.");
-    }
-  }, [items]);
+    const id = setInterval(() => {
+      setFade(true);
+      setTimeout(() => {
+        setIdx((i) => (i + 1) % QUOTES.length);
+        setFade(false);
+      }, 400);
+    }, 4500);
+    return () => clearInterval(id);
+  }, []);
 
-  const found = items.filter((n) => clean(`${n.title} ${n.text}`).includes(clean(query)));
+  const q = QUOTES[idx];
 
   return (
-    <div className="news relative isolate min-h-screen bg-[#100b1d] text-[#f6f1ff]">
-      <style>{FONTS}</style>
-      <div aria-hidden className="pointer-events-none fixed inset-0 -z-10 bg-[radial-gradient(60rem_40rem_at_50%_-10%,rgba(131,58,180,.45),transparent),radial-gradient(40rem_30rem_at_100%_100%,rgba(225,48,108,.2),transparent)]" />
+    <div className="relative isolate min-h-[100dvh] overflow-hidden bg-[#05030f] text-white">
+      {/* Aurora */}
+      <div className="pointer-events-none fixed inset-0 -z-10">
+        <div className="absolute -left-40 top-[-15%] h-[28rem] w-[28rem] rounded-full bg-indigo-600/30 blur-[100px]" />
+        <div className="absolute -right-40 top-[30%] h-[28rem] w-[28rem] rounded-full bg-fuchsia-600/25 blur-[100px]" />
+        <div className="absolute bottom-[-20%] left-1/3 h-[26rem] w-[26rem] rounded-full bg-emerald-600/20 blur-[100px]" />
+      </div>
 
-      <main className="mx-auto max-w-5xl px-4 py-6 md:px-6 md:py-10">
-        <div className="flex items-center justify-between">
-          <Link to="/" className="flex items-center gap-2 py-2 text-sm font-bold text-white/70 hover:text-white">
-            <ArrowLeft size={18} /> Bosh sahifa
-          </Link>
-          <a href={TELEGRAM} target="_blank" rel="noopener noreferrer" className={`${primary} flex items-center gap-2`}>
-            <Send size={16} /> Telegram
-          </a>
-        </div>
+      {/* Yulduzlar (statik, yengil) */}
+      <div
+        className="pointer-events-none fixed inset-0 -z-10 opacity-60"
+        style={{
+          backgroundImage:
+            "radial-gradient(1px 1px at 20% 30%, white 50%, transparent 50%), radial-gradient(1px 1px at 70% 60%, white 50%, transparent 50%), radial-gradient(1px 1px at 40% 80%, white 50%, transparent 50%), radial-gradient(1px 1px at 85% 20%, white 50%, transparent 50%), radial-gradient(1px 1px at 10% 70%, white 50%, transparent 50%)",
+          backgroundSize: "200px 200px, 300px 300px, 250px 250px, 350px 350px, 280px 280px",
+        }}
+      />
 
-        <h1 className="display mt-10 text-5xl font-extrabold tracking-tight md:text-7xl">Yangiliklar</h1>
+      <main className="relative z-10 mx-auto flex min-h-[100dvh] w-full max-w-5xl flex-col items-center justify-center px-4 py-10">
+        <Link
+          to="/"
+          className="absolute left-4 top-5 flex items-center gap-2 rounded-full border border-white/10 bg-white/[0.04] px-4 py-2 text-sm font-bold text-white/70 backdrop-blur-xl transition hover:border-white/25 hover:text-white sm:left-6 sm:top-6"
+        >
+          <ArrowLeft size={18} /> Bosh sahifa
+        </Link>
 
-        <label className={`${glass} mb-8 mt-6 flex items-center gap-3 !rounded-full px-5 py-3 focus-within:border-[#ffb38a] md:max-w-md`}>
-          <Search size={18} className="shrink-0 text-white/45" />
-          <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Yangilik qidirish" aria-label="Qidirish" className="w-full min-w-0 bg-transparent text-base outline-none" />
-        </label>
-
-        {admin && <Composer onAdd={(n) => setItems([n, ...items])} />}
-        {err && <p role="alert" className="mb-4 text-sm text-red-400">{err}</p>}
-
-        {!found.length && (
-          <p className="rounded-3xl border border-dashed border-white/15 px-5 py-16 text-center text-white/45">
-            {query ? "Hech narsa topilmadi" : "Hozircha yangilik yo‘q"}
+        <div className="text-center">
+          <p className="mx-auto inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/[0.05] px-4 py-1.5 text-xs font-semibold text-white/60 backdrop-blur-xl">
+            <Sparkles size={14} className="text-amber-300" /> Kunlik ilhom
           </p>
-        )}
 
-        {/* eng yangisi katta, qolganlari ikki ustunda */}
-        <div className="grid items-start gap-5 md:grid-cols-2">
-          {found.map((n, i) => (
-            <article key={n.id} className={`${glass} min-w-0 overflow-hidden ${i === 0 ? "md:col-span-2" : ""}`}>
-              {n.image && <img src={n.image} alt="" className={`w-full object-cover ${i === 0 ? "max-h-[26rem]" : "aspect-video"}`} />}
-              <div className="p-5 md:p-6">
-                <div className="flex items-center justify-between text-sm text-white/45">
-                  <time>{dateOf(n.id)}</time>
-                  {admin && (
-                    <button type="button" onClick={() => setItems(items.filter((x) => x.id !== n.id))} aria-label="O‘chirish" className="p-2 hover:text-red-400">
-                      <Trash2 size={17} />
-                    </button>
-                  )}
-                </div>
-                <h2 className={`display mt-1 break-words font-extrabold leading-tight ${i === 0 ? "text-3xl md:text-4xl" : "text-2xl"}`}>{n.title}</h2>
-                <p className="mt-3 max-w-prose whitespace-pre-wrap break-words leading-relaxed text-white/70">{n.text}</p>
-              </div>
-            </article>
-          ))}
-        </div>
+          {/* KATTA ANIMATSIYALI YOZUV */}
+          <div
+            key={idx}
+            className={`mt-8 transition-all duration-500 ${
+              fade ? "translate-y-2 opacity-0" : "translate-y-0 opacity-100"
+            }`}
+          >
+            <span className="block text-6xl leading-none sm:text-8xl">{q.emoji}</span>
 
-        <div className="mt-12 text-center">
-          {admin ? (
-            <button type="button" onClick={() => setAdmin(false)} className="text-sm text-white/55 underline">Admin rejimidan chiqish</button>
-          ) : (
-            <form
-              className="inline-flex items-center gap-2"
-              onSubmit={(e) => {
-                e.preventDefault();
-                if (pin === ADMIN_PIN) setAdmin(true);
-                setPin("");
-              }}
-            >
-              <input type="password" inputMode="numeric" value={pin} onChange={(e) => setPin(e.target.value)} placeholder="Admin PIN" aria-label="Admin PIN" className={`${field} !w-36 !rounded-full`} />
-              <button className="px-3 py-2 text-sm text-white/55">Kirish</button>
-            </form>
-          )}
+            <h1 className="display mt-6 bg-gradient-to-r from-white via-[#ffd7c2] to-[#ff7eb6] bg-clip-text text-4xl font-extrabold leading-tight tracking-tight text-transparent sm:text-6xl md:text-7xl">
+              {q.text}
+            </h1>
+
+            <p className="mx-auto mt-6 max-w-2xl text-base leading-relaxed text-white/60 sm:text-lg">
+              {q.sub}
+            </p>
+          </div>
+
+          {/* Progress nuqtalar */}
+          <div className="mt-10 flex items-center justify-center gap-2">
+            {QUOTES.map((_, i) => (
+              <button
+                key={i}
+                type="button"
+                onClick={() => {
+                  setFade(true);
+                  setTimeout(() => {
+                    setIdx(i);
+                    setFade(false);
+                  }, 200);
+                }}
+                aria-label={`Motivatsiya ${i + 1}`}
+                className={`h-2 rounded-full transition-all duration-300 ${
+                  i === idx ? "w-8 bg-gradient-to-r from-indigo-400 to-emerald-400" : "w-2 bg-white/20 hover:bg-white/40"
+                }`}
+              />
+            ))}
+          </div>
         </div>
       </main>
+
+      {/* Font uchun inline style */}
+      <style>{`
+        .display { font-family: 'Bricolage Grotesque', system-ui, sans-serif; }
+        @import url('https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;800&display=swap');
+      `}</style>
     </div>
   );
 }
-
-export default News;

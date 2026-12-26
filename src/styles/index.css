@@ -84,3 +84,151 @@ h1, h2, h3 {
     transition-duration: .01ms !important;
   }
 }
+
+/* Sahifa foni */
+.page-bg {
+  background: #060609;
+}
+
+/* Statik aurora — blur yo'q, radial gradient (0 GPU yuki) */
+.aurora-static {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(60% 45% at 10% 0%, rgba(99, 102, 241, 0.22), transparent 70%),
+    radial-gradient(55% 40% at 95% 35%, rgba(16, 185, 129, 0.18), transparent 70%),
+    radial-gradient(50% 40% at 45% 105%, rgba(14, 165, 233, 0.15), transparent 70%);
+}
+
+/* Yengil qor — faqat transform bilan */
+.snow-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.snow-flake {
+  position: absolute;
+  top: -10px;
+  border-radius: 9999px;
+  background: #fff;
+  will-change: transform;
+  animation-name: snow-fall;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+}
+
+@keyframes snow-fall {
+  0% {
+    transform: translate3d(0, -5vh, 0);
+  }
+  50% {
+    transform: translate3d(var(--drift, 14px), 50vh, 0);
+  }
+  100% {
+    transform: translate3d(0, 105vh, 0);
+  }
+}
+
+/* Umumiy kartochka stili (blur kamaytirilgan) */
+.card {
+  background: rgba(255, 255, 255, 0.045);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  box-shadow: 0 18px 50px -20px rgba(0, 0, 0, 0.7);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  transition: transform 0.2s ease, border-color 0.2s ease, background 0.2s ease;
+  will-change: transform;
+}
+
+.card:hover {
+  border-color: rgba(255, 255, 255, 0.18);
+  background: rgba(255, 255, 255, 0.065);
+}
+
+/* Ikonka tugmasi */
+.icon-btn {
+  display: grid;
+  place-items: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: 9999px;
+  background: rgba(255, 255, 255, 0.1);
+  color: #fff;
+  transition: transform 0.15s ease, background 0.15s ease;
+}
+.icon-btn:hover {
+  background: rgba(255, 255, 255, 0.18);
+}
+.icon-btn:active {
+  transform: scale(0.9);
+}
+
+/* fade-up animatsiya */
+.fade-up {
+  animation: fadeUp 0.5s ease both;
+}
+@keyframes fadeUp {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 14px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+/* musiqa almashishi */
+.track-in {
+  animation: trackIn 0.35s ease both;
+}
+@keyframes trackIn {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 8px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+/* video kirishi */
+.video-in {
+  animation: videoIn 0.4s ease both;
+}
+@keyframes videoIn {
+  from {
+    opacity: 0.3;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+/* sekin aylanuvchi disk */
+.animate-spin-slow {
+  animation: spinSlow 8s linear infinite;
+  will-change: transform;
+}
+@keyframes spinSlow {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* harakatni kamaytirish rejimi */
+@media (prefers-reduced-motion: reduce) {
+  .snow-flake,
+  .fade-up,
+  .track-in,
+  .video-in,
+  .animate-spin-slow {
+    animation: none !important;
+  }
+}
