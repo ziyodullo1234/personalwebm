@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import type { CSSProperties, RefObject } from "react";
 import { Link } from "react-router-dom";
 import {
   ArrowUpRight,
@@ -12,9 +13,9 @@ import {
   Send,
   SkipBack,
   SkipForward,
-  Zap,
   Volume2,
   VolumeX,
+  Zap,
 } from "lucide-react";
 import { SiNike } from "react-icons/si";
 
@@ -27,220 +28,187 @@ import video2 from "./video2.mp4";
 import video3 from "./video3.mp4";
 
 import photo from "./rasm2.jpg";
+import "./Home.css";
 
 const TRACKS = [
-  { title: "Yor", artist: "G‘aybulla Tursunov", src: yorMusic, color: "#818cf8" },
-  { title: "100 причин", artist: "Xcho, Пабло, Mr Lambo", src: prichinMusic, color: "#34d399" },
+  { title: "Yor", artist: "G‘aybulla Tursunov", src: yorMusic, color: "#ffb85c" },
+  { title: "100 причин", artist: "Xcho, Пабло, Mr Lambo", src: prichinMusic, color: "#8cc8ff" },
 ];
 
 const VIDEOS = [video0, video1, video2, video3];
 
+const TELEGRAM = "https://t.me/erkinovziyodullo";
+const PHONE = { label: "+998 95 057 10 17", url: "tel:+998950571017" };
+
 const LINKS = [
-  { name: "Telegram", note: "@erkinovziyodullo", url: "https://t.me/erkinovziyodullo", icon: Send, bg: "rgba(56,189,248,0.16)", fg: "#38bdf8" },
-  { name: "Instagram", note: "erkinov_ziyodulla1", url: "https://www.instagram.com/erkinov_ziyodulla1", icon: Instagram, bg: "rgba(244,114,182,0.16)", fg: "#f472b6" },
-  { name: "GitHub", note: "ziyodullo1234", url: "https://github.com/ziyodullo1234", icon: Github, bg: "rgba(167,139,250,0.16)", fg: "#a78bfa" },
-  { name: "Mutolaa", note: "Kitoblar", url: "https://apps.apple.com/us/app/mutolaa/id6475738561", icon: BookOpen, bg: "rgba(251,191,36,0.16)", fg: "#fbbf24" },
-  { name: "Qo‘ng‘iroq", note: "+998 95 057 10 17", url: "tel:+998950571017", icon: Phone, bg: "rgba(52,211,153,0.16)", fg: "#34d399", span: true },
+  { name: "Instagram", note: "@erkinov_ziyodulla1", url: "https://www.instagram.com/erkinov_ziyodulla1", icon: Instagram },
+  { name: "GitHub", note: "ziyodullo1234", url: "https://github.com/ziyodullo1234", icon: Github },
+  { name: "Mutolaa", note: "Kitoblar", url: "https://apps.apple.com/us/app/mutolaa/id6475738561", icon: BookOpen },
 ];
 
-const mmss = (s: number) =>
-  `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+const wrap = (n: number, len: number) => ((n % len) + len) % len;
 
-/* ==================== YENGIL QOR (GPU, 120Hz) ==================== */
-const SNOW_COUNT = 34;
-const SNOW = Array.from({ length: SNOW_COUNT }, (_, i) => {
-  const size = 2 + (i % 4); // 2-5px
-  const left = (i * 37) % 100;
-  const dur = 9 + ((i * 7) % 11); // 9-19s
-  const delay = -((i * 3) % 15);
-  const drift = (i % 2 === 0 ? 1 : -1) * (10 + (i % 20));
-  const op = 0.25 + ((i % 5) * 0.12);
-  return { size, left, dur, delay, drift, op };
+const mmss = (s: number) =>
+  Number.isFinite(s)
+    ? `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`
+    : "0:00";
+
+const cssVars = (vars: Record<`--${string}`, string>) => vars as CSSProperties;
+
+/* ==================== QOR (faqat transform, GPU) ==================== */
+const SNOW = Array.from({ length: 36 }, (_, i) => {
+  const near = i % 6 === 0;
+  const dur = (near ? 11 : 17) + ((i * 7) % 9);
+  return {
+    width: near ? 5 : 2 + (i % 2),
+    height: near ? 5 : 2 + (i % 2),
+    left: `${(i * 37) % 100}%`,
+    opacity: near ? 0.75 : 0.25 + (i % 4) * 0.1,
+    animationDuration: `${dur}s`,
+    animationDelay: `${-((i * 5) % dur)}s`,
+    ...cssVars({ "--drift": `${(i % 2 ? -1 : 1) * (16 + (i % 30))}px` }),
+  };
 });
 
 function Snowfall() {
   return (
-    <div aria-hidden="true" className="snow-layer">
-      {SNOW.map((s, i) => (
-        <span
-          key={i}
-          className="snow-flake"
-          style={{
-            width: s.size,
-            height: s.size,
-            left: `${s.left}%`,
-            opacity: s.op,
-            animationDuration: `${s.dur}s`,
-            animationDelay: `${s.delay}s`,
-            ["--drift" as any]: `${s.drift}px`,
-          }}
-        />
+    <div aria-hidden="true" className="zh-snow">
+      {SNOW.map((style, i) => (
+        <span key={i} style={style} />
       ))}
     </div>
   );
 }
 
-/* ==================== VIDEO PLAYER ==================== */
-function VideoPlayer() {
-  const videoRef = useRef<HTMLVideoElement>(null);
+/* ==================== VAQT CHIZIG‘I ==================== */
+function Seek({ time, dur, label, onSeek }: {
+  time: number;
+  dur: number;
+  label: string;
+  onSeek: (t: number) => void;
+}) {
+  return (
+    <input
+      type="range"
+      className="zh-seek"
+      min={0}
+      max={dur || 1}
+      step="any"
+      value={time}
+      disabled={!dur}
+      aria-label={label}
+      aria-valuetext={`${mmss(time)} / ${mmss(dur)}`}
+      onChange={(e) => onSeek(Number(e.target.value))}
+      style={cssVars({ "--p": `${dur ? (time / dur) * 100 : 0}%` })}
+    />
+  );
+}
+
+type MediaRefs = {
+  video: RefObject<HTMLVideoElement | null>;
+  audio: RefObject<HTMLAudioElement | null>;
+};
+
+/* ==================== VIDEO ==================== */
+function VideoPlayer({ video, audio }: MediaRefs) {
   const [index, setIndex] = useState(0);
-  const [playing, setPlaying] = useState(true);
+  const [playing, setPlaying] = useState(false);
   const [muted, setMuted] = useState(false);
-  const [progress, setProgress] = useState(0);
+  const [time, setTime] = useState(0);
+  const [dur, setDur] = useState(0);
+  // Foydalanuvchi tanlagan ovoz holati keyingi videoga ham o‘tadi
+  const wantMuted = useRef(false);
 
   useEffect(() => {
-    const v = videoRef.current;
+    const v = video.current;
     if (!v) return;
-    v.muted = false;
-    v.volume = 1;
-    const p = v.play();
-    if (p) {
-      p.catch(() => {
-        v.muted = true;
-        setMuted(true);
-        v.play().catch(() => {});
-      });
-    }
-  }, [index]);
+    v.muted = wantMuted.current;
+    v.play().catch((err: DOMException) => {
+      // Brauzer ovozli avtoijroni taqiqlasa, ovozsiz boshlaymiz
+      if (err.name !== "NotAllowedError") return;
+      v.muted = true;
+      v.play().catch(() => {});
+    });
+  }, [index, video]);
 
   const togglePlay = () => {
-    const v = videoRef.current;
+    const v = video.current;
     if (!v) return;
-    if (v.paused) {
-      v.play().catch(() => {});
-      setPlaying(true);
-    } else {
-      v.pause();
-      setPlaying(false);
-    }
+    if (v.paused) v.play().catch(() => {});
+    else v.pause();
   };
 
   const toggleMute = () => {
-    const v = videoRef.current;
+    const v = video.current;
     if (!v) return;
+    if (v.muted) audio.current?.pause(); // ikki ovoz ustma-ust tushmasin
     v.muted = !v.muted;
-    setMuted(v.muted);
   };
 
   const goTo = (n: number) => {
-    setIndex(((n % VIDEOS.length) + VIDEOS.length) % VIDEOS.length);
-    setProgress(0);
-    setPlaying(true);
-  };
-
-  const nextVideo = () => goTo(index + 1);
-
-  // progressni har frame emas, 200ms da yangilash (CPU tejash)
-  const lastUpdate = useRef(0);
-  const onTimeUpdate = () => {
-    const v = videoRef.current;
-    if (!v || !v.duration) return;
-    const now = performance.now();
-    if (now - lastUpdate.current < 200) return;
-    lastUpdate.current = now;
-    setProgress((v.currentTime / v.duration) * 100);
+    setIndex(wrap(n, VIDEOS.length));
+    setTime(0);
+    setDur(0);
   };
 
   return (
-    <section
-      aria-label="Video"
-      className="card fade-up overflow-hidden rounded-3xl"
-    >
-      <div className="relative overflow-hidden bg-black">
-        <video
-          key={index}
-          ref={videoRef}
-          src={VIDEOS[index]}
-          autoPlay
-          playsInline
-          preload="metadata"
-          className="video-in aspect-video w-full object-cover"
-          onPlay={() => setPlaying(true)}
-          onPause={() => setPlaying(false)}
-          onTimeUpdate={onTimeUpdate}
-          onEnded={nextVideo}
+    <section aria-label="Video" className="zh-video">
+      <video
+        key={index}
+        ref={video}
+        src={VIDEOS[index]}
+        playsInline
+        preload="metadata"
+        onClick={togglePlay}
+        onPlay={() => setPlaying(true)}
+        onPause={() => setPlaying(false)}
+        onVolumeChange={(e) => {
+          wantMuted.current = e.currentTarget.muted;
+          setMuted(e.currentTarget.muted);
+        }}
+        onLoadedMetadata={(e) => setDur(e.currentTarget.duration)}
+        onTimeUpdate={(e) => setTime(e.currentTarget.currentTime)}
+        onEnded={() => goTo(index + 1)}
+      />
+
+      {muted && (
+        <button type="button" onClick={toggleMute} className="zh-unmute">
+          <VolumeX size={16} /> Ovozni yoqish
+        </button>
+      )}
+
+      <div className="zh-video-bar">
+        <Seek
+          time={time}
+          dur={dur}
+          label="Video vaqti"
+          onSeek={(t) => {
+            if (video.current) video.current.currentTime = t;
+            setTime(t);
+          }}
         />
-
-        <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/70 via-transparent to-transparent" />
-
-        <div className="absolute left-3 top-3 flex items-center gap-2 rounded-full border border-white/15 bg-black/55 px-3 py-1 text-[11px] font-semibold text-white sm:text-xs">
-          <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
-          {index + 1} / {VIDEOS.length}
-        </div>
-
-        {muted && (
-          <button
-            type="button"
-            onClick={toggleMute}
-            className="absolute right-3 top-3 flex items-center gap-1.5 rounded-full border border-white/20 bg-black/65 px-3 py-1.5 text-[11px] font-semibold text-white active:scale-95"
-          >
-            <VolumeX size={14} /> Ovozni yoqish
+        <div className="zh-video-row">
+          <button type="button" onClick={togglePlay} aria-label={playing ? "Videoni to‘xtatish" : "Videoni ijro etish"} className="zh-icon">
+            {playing ? <Pause size={20} fill="currentColor" /> : <Play size={20} fill="currentColor" />}
           </button>
-        )}
-
-        {!playing && (
-          <button
-            type="button"
-            onClick={togglePlay}
-            aria-label="Ijro etish"
-            className="absolute inset-0 grid place-items-center bg-black/35"
-          >
-            <span className="grid h-16 w-16 place-items-center rounded-full bg-white/95 text-slate-900 shadow-xl">
-              <Play size={28} fill="currentColor" />
-            </span>
+          <button type="button" onClick={toggleMute} aria-label={muted ? "Video ovozini yoqish" : "Video ovozini o‘chirish"} className="zh-icon">
+            {muted ? <VolumeX size={20} /> : <Volume2 size={20} />}
           </button>
-        )}
-      </div>
 
-      <div className="p-3 sm:p-4">
-        <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/10">
-          <div
-            className="h-full rounded-full bg-gradient-to-r from-indigo-400 via-sky-400 to-emerald-400 transition-[width] duration-150 ease-linear"
-            style={{ width: `${progress}%` }}
-          />
-        </div>
-
-        <div className="mt-3 flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={togglePlay}
-              aria-label={playing ? "To‘xtatish" : "Ijro etish"}
-              className="icon-btn"
-            >
-              {playing ? <Pause size={18} fill="currentColor" /> : <Play size={18} fill="currentColor" />}
-            </button>
-            <button
-              type="button"
-              onClick={toggleMute}
-              aria-label={muted ? "Ovozni yoqish" : "Ovozni o‘chirish"}
-              className="icon-btn"
-            >
-              {muted ? <VolumeX size={18} /> : <Volume2 size={18} />}
-            </button>
-          </div>
-
-          <div className="flex items-center gap-1.5">
+          <div className="zh-dots">
             {VIDEOS.map((_, i) => (
               <button
                 key={i}
                 type="button"
                 onClick={() => goTo(i)}
-                aria-label={`Video ${i + 1}`}
-                className={`h-2 rounded-full transition-all duration-300 ${
-                  i === index ? "w-6 bg-indigo-400" : "w-2 bg-white/25"
-                }`}
+                aria-label={`${i + 1}-video`}
+                aria-current={i === index || undefined}
               />
             ))}
           </div>
 
-          <button
-            type="button"
-            onClick={nextVideo}
-            aria-label="Keyingi video"
-            className="icon-btn"
-          >
-            <SkipForward size={18} />
+          <button type="button" onClick={() => goTo(index + 1)} aria-label="Keyingi video" className="zh-icon">
+            <SkipForward size={20} fill="currentColor" />
           </button>
         </div>
       </div>
@@ -248,9 +216,8 @@ function VideoPlayer() {
   );
 }
 
-/* ==================== MUSIC PLAYER ==================== */
-function Player() {
-  const audio = useRef<HTMLAudioElement>(null);
+/* ==================== MUSIQA ==================== */
+function MusicPlayer({ video, audio }: MediaRefs) {
   const [i, setI] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [time, setTime] = useState(0);
@@ -258,9 +225,9 @@ function Player() {
   const track = TRACKS[i];
 
   const play = (n = i) => {
-    const next = ((n % TRACKS.length) + TRACKS.length) % TRACKS.length;
     const a = audio.current;
     if (!a) return;
+    const next = wrap(n, TRACKS.length);
     if (next !== i) {
       a.src = TRACKS[next].src;
       setI(next);
@@ -270,182 +237,144 @@ function Player() {
     a.play().catch(() => {});
   };
 
-  const pct = dur ? (time / dur) * 100 : 0;
+  const toggle = () => (playing ? audio.current?.pause() : play());
 
   return (
-    <section aria-label="Musiqa" className="card fade-up p-5">
+    <section
+      aria-label="Musiqa"
+      className="zh-music"
+      data-playing={playing}
+      style={cssVars({ "--track": track.color })}
+    >
       <audio
         ref={audio}
         src={TRACKS[0].src}
         preload="metadata"
-        onPlay={() => setPlaying(true)}
+        onPlay={() => {
+          setPlaying(true);
+          if (video.current) video.current.muted = true; // video ovozsiz davom etadi
+        }}
         onPause={() => setPlaying(false)}
         onTimeUpdate={(e) => setTime(e.currentTarget.currentTime)}
         onLoadedMetadata={(e) => setDur(e.currentTarget.duration)}
         onEnded={() => play(i + 1)}
       />
 
-      <div className="flex items-center gap-4">
-        <div className="relative shrink-0">
-          <div
-            className={`grid h-16 w-16 place-items-center rounded-full text-3xl sm:h-20 sm:w-20 sm:text-4xl ${
-              playing ? "animate-spin-slow" : ""
-            }`}
-            style={{ background: `${track.color}26`, color: track.color }}
-          >
-            🎧
-          </div>
-          {playing && (
-            <span className="absolute -right-1 -top-1 h-3.5 w-3.5 rounded-full ring-2 ring-[#060609]" style={{ background: track.color }} />
-          )}
+      <div className="zh-deck" aria-hidden="true">
+        <div className="zh-vinyl">
+          <span className="zh-vinyl-label" />
         </div>
-
-        <div key={i} className="track-in min-w-0 flex-1">
-          <p className="truncate text-lg font-extrabold text-white sm:text-2xl">{track.title}</p>
-          <p className="truncate text-xs font-medium text-white/50 sm:text-sm">{track.artist}</p>
-        </div>
+        <svg className="zh-arm" viewBox="0 0 60 150">
+          <circle cx="44" cy="16" r="12" fill="#2b4566" />
+          <circle cx="44" cy="16" r="5" fill="#dcebf8" />
+          <path d="M44 16 L40 98 L20 128" fill="none" stroke="#dcebf8" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" />
+          <path d="M23 122 L13 139" stroke="var(--track)" strokeWidth="10" strokeLinecap="round" />
+        </svg>
       </div>
 
-      <div className="relative mt-4">
-        <div className="h-2 w-full overflow-hidden rounded-full bg-white/10">
-          <div
-            className="h-full rounded-full transition-[width] duration-150 ease-linear"
-            style={{ width: `${pct}%`, background: track.color }}
-          />
-        </div>
-        <input
-          type="range"
-          min={0}
-          max={dur || 0}
-          step="any"
-          value={time}
-          onChange={(e) => {
-            if (audio.current) audio.current.currentTime = Number(e.target.value);
+      <div className="zh-now">
+        <h2>{track.title}</h2>
+        <p>{track.artist}</p>
+      </div>
+
+      <div>
+        <Seek
+          time={time}
+          dur={dur}
+          label="Qo‘shiq vaqti"
+          onSeek={(t) => {
+            if (audio.current) audio.current.currentTime = t;
+            setTime(t);
           }}
-          aria-label="Qo‘shiq vaqti"
-          className="absolute inset-0 h-2 w-full cursor-pointer opacity-0"
         />
-        <div className="mt-1 flex justify-between text-[11px] font-semibold tabular-nums text-white/40">
+        <div className="zh-time">
           <span>{mmss(time)}</span>
           <span>{mmss(dur)}</span>
         </div>
       </div>
 
-      <div className="mt-2 flex items-center justify-center gap-5">
-        <button type="button" onClick={() => play(i - 1)} aria-label="Oldingi qo‘shiq" className="icon-btn h-11 w-11 sm:h-12 sm:w-12">
-          <SkipBack size={20} fill="currentColor" />
+      <div className="zh-controls">
+        <button type="button" onClick={() => play(i - 1)} aria-label="Oldingi qo‘shiq" className="zh-icon">
+          <SkipBack size={22} fill="currentColor" />
         </button>
-        <button
-          type="button"
-          onClick={() => (playing ? audio.current?.pause() : play())}
-          aria-label={playing ? "To‘xtatish" : "Ijro etish"}
-          className="grid h-14 w-14 place-items-center rounded-full text-white transition-transform duration-150 active:scale-90 sm:h-16 sm:w-16"
-          style={{ background: track.color, boxShadow: `0 10px 28px -6px ${track.color}` }}
-        >
-          {playing ? <Pause size={24} fill="currentColor" /> : <Play size={24} fill="currentColor" />}
+        <button type="button" onClick={toggle} aria-label={playing ? "Musiqani to‘xtatish" : "Musiqani ijro etish"} className="zh-play">
+          {playing ? <Pause size={26} fill="currentColor" /> : <Play size={26} fill="currentColor" />}
         </button>
-        <button type="button" onClick={() => play(i + 1)} aria-label="Keyingi qo‘shiq" className="icon-btn h-11 w-11 sm:h-12 sm:w-12">
-          <SkipForward size={20} fill="currentColor" />
+        <button type="button" onClick={() => play(i + 1)} aria-label="Keyingi qo‘shiq" className="zh-icon">
+          <SkipForward size={22} fill="currentColor" />
         </button>
       </div>
     </section>
   );
 }
 
-/* ==================== HAVOLA KARTOCHKASI ==================== */
-function LinkCard({ l, idx }: { l: (typeof LINKS)[number]; idx: number }) {
-  return (
-    <a
-      href={l.url}
-      target={l.url.startsWith("http") ? "_blank" : undefined}
-      rel="noopener noreferrer"
-      className={`card fade-up group relative flex min-h-[6.25rem] min-w-0 flex-col justify-between p-4 active:scale-[0.98] sm:min-h-[7.25rem] ${
-        l.span ? "col-span-2" : ""
-      }`}
-      style={{ animationDelay: `${idx * 50}ms` }}
-    >
-      <span className="flex justify-between">
-        <span className="grid h-11 w-11 place-items-center rounded-xl" style={{ background: l.bg, color: l.fg }}>
-          <l.icon size={20} />
-        </span>
-        <ArrowUpRight size={18} className="text-white/30 transition-transform duration-300 group-hover:rotate-45 group-hover:text-white" />
-      </span>
-      <span className="mt-3">
-        <span className="block text-base font-bold text-white sm:text-lg">{l.name}</span>
-        <span className="block truncate text-xs font-medium text-white/50 sm:text-sm">{l.note}</span>
-      </span>
-    </a>
-  );
-}
-
 /* ==================== HOME ==================== */
 export function Home() {
+  const video = useRef<HTMLVideoElement>(null);
+  const audio = useRef<HTMLAudioElement>(null);
+
   useEffect(() => {
     window.scrollTo({ top: 0 });
   }, []);
 
   return (
-    <div className="page-bg relative min-h-[100dvh] w-full overflow-x-hidden px-4 pb-14 pt-[max(1.25rem,env(safe-area-inset-top))] text-white sm:px-6 sm:pb-16 lg:px-10">
-      {/* statik aurora (GPU yuki 0) */}
-      <div aria-hidden="true" className="aurora-static" />
-
+    <div className="zh">
       <Snowfall />
 
-      <main className="relative z-10 mx-auto grid w-full max-w-sm grid-cols-1 gap-5 sm:max-w-xl sm:gap-6 md:max-w-4xl md:grid-cols-[1.05fr_0.95fr] md:items-start md:gap-7 lg:max-w-5xl lg:gap-8 xl:max-w-6xl">
-        {/* LEFT */}
-        <div className="grid min-w-0 gap-5 sm:gap-6">
-          {/* Profil */}
-          <header className="card fade-up group relative overflow-hidden rounded-3xl p-5 text-center sm:p-7">
-            <div className="relative mx-auto grid h-28 w-28 place-items-center sm:h-36 sm:w-36">
-              <div className="absolute -inset-1 rounded-[2rem] bg-gradient-to-tr from-indigo-500 via-emerald-400 to-sky-400 opacity-70 blur-md" />
-              <div className="relative grid h-28 w-28 place-items-center overflow-hidden rounded-[1.75rem] border-2 border-white/20 bg-gradient-to-br from-indigo-500 to-emerald-500 text-4xl font-black text-white sm:h-36 sm:w-36 sm:text-5xl">
-                {photo ? (
-                  <img
-                    src={photo}
-                    alt="Erkinov Ziyodullo"
-                    loading="eager"
-                    decoding="async"
-                    className="h-full w-full object-cover object-[50%_22%]"
-                  />
-                ) : (
-                  "EZ"
-                )}
-              </div>
-              <span className="absolute bottom-1 right-1 h-5 w-5 rounded-full border-2 border-[#060609] bg-emerald-500" />
-            </div>
+      <main className="zh-main">
+        <header className="zh-hero">
+          <div className="zh-portrait">
+            <img src={photo} alt="Erkinov Ziyodullo" decoding="async" />
+          </div>
 
-            <h1 className="relative mt-5 flex flex-wrap items-center justify-center gap-2 text-xl font-extrabold leading-tight text-white sm:text-2xl md:text-3xl">
-              Erkinov Ziyodullo
-              <span className="inline-grid h-7 w-7 place-items-center rounded-full bg-amber-400 text-black sm:h-8 sm:w-8">
+          <div className="zh-intro">
+            <h1>
+              <span>Erkinov</span> <span>Ziyodullo</span>
+            </h1>
+            <div className="zh-bio">
+              <p>Veb va mobil ilovalar yarataman</p>
+              <span className="zh-badge zh-badge-warm" aria-hidden="true">
                 <Zap size={15} fill="currentColor" />
               </span>
-              <span className="inline-flex items-center justify-center rounded-full bg-white/10 p-1.5 text-white" title="Nike">
-                <SiNike size={15} />
+              <span className="zh-badge" title="Nike">
+                <SiNike size={17} />
               </span>
-            </h1>
-            <p className="relative mt-2 text-xs font-medium text-white/50 sm:text-sm">
-              Veb va mobil ilovalar yarataman
-            </p>
-          </header>
+            </div>
+            <div className="zh-actions">
+              <a href={TELEGRAM} target="_blank" rel="noopener noreferrer" className="zh-btn zh-btn-warm">
+                <Send size={19} /> Telegramda yozish
+              </a>
+              <a href={PHONE.url} className="zh-btn" aria-label={`Qo‘ng‘iroq qilish: ${PHONE.label}`}>
+                <Phone size={19} /> {PHONE.label}
+              </a>
+            </div>
+          </div>
+        </header>
 
-          <VideoPlayer />
-          <Player />
+        <div className="zh-media">
+          <VideoPlayer video={video} audio={audio} />
+          <MusicPlayer video={video} audio={audio} />
         </div>
 
-        {/* RIGHT */}
-        <nav aria-label="Havolalar" className="grid min-w-0 grid-cols-2 gap-3 sm:gap-4">
-          {LINKS.map((l, idx) => (
-            <LinkCard key={l.name} l={l} idx={idx} />
-          ))}
-
-          <Link
-            to="/news"
-            className="fade-up group relative col-span-2 flex items-center justify-center gap-3 overflow-hidden rounded-2xl bg-gradient-to-r from-indigo-500 via-sky-500 to-emerald-500 p-4 text-base font-bold text-white shadow-[0_12px_30px_-10px_rgba(99,102,241,0.7)] transition-transform duration-200 active:scale-[0.98] sm:text-lg"
-            style={{ animationDelay: `${LINKS.length * 50}ms` }}
-          >
-            <Newspaper size={22} />
+        <nav aria-label="Havolalar" className="zh-nav">
+          <Link to="/news" className="zh-news">
+            <Newspaper size={30} strokeWidth={1.75} />
             <span>Yangiliklar</span>
+            <ArrowUpRight size={30} className="zh-arrow" />
           </Link>
+
+          <ul>
+            {LINKS.map((l) => (
+              <li key={l.name}>
+                <a href={l.url} target="_blank" rel="noopener noreferrer">
+                  <l.icon size={24} strokeWidth={1.75} />
+                  <span className="zh-link-name">{l.name}</span>
+                  <span className="zh-link-note">{l.note}</span>
+                  <ArrowUpRight size={20} className="zh-arrow" />
+                </a>
+              </li>
+            ))}
+          </ul>
         </nav>
       </main>
     </div>
