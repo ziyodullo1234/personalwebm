@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import type { CSSProperties, MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent } from "react";
+import type { CSSProperties, PointerEvent as ReactPointerEvent } from "react";
 import { Link } from "react-router-dom";
 import { ArrowLeft, ExternalLink, Send } from "lucide-react";
 import { FaJava } from "react-icons/fa";
@@ -1267,24 +1267,162 @@ const SEAMS = RIM.map((a) => {
   return `M${at(17)}L${at(32)}M${at(38, 0.36)}L${at(38, 0.9)}`;
 }).join("");
 
-const NET = [
-  ...Array.from({ length: 19 }, (_, i) => `M${12 + i * 15.3} 6L${30 + i * 13.3} 124`),
-  ...Array.from({ length: 8 }, (_, i) => `M${8 + i * 2.6} ${16 + i * 15}H${292 - i * 2.6}`),
+/* Darvoza to‘ri: orqa devor to‘p tekkan joyda bo‘rtadi. u, v — 0..1 */
+type Bulge = { x: number; y: number; force: number };
+const netPoint = (u: number, v: number, b?: Bulge) => {
+  const x = 26 + 248 * u;
+  const y = 16 + 96 * v + Math.sin(u * Math.PI) * 3 * (1 - v);
+  if (!b) return `${x.toFixed(1)} ${y.toFixed(1)}`;
+  const dx = x - b.x;
+  const dy = y - b.y;
+  const k = b.force * Math.exp(-(dx * dx + dy * dy) / 1500);
+  return `${(x + dx * k).toFixed(1)} ${(y + dy * k + 9 * k).toFixed(1)}`;
+};
+const netMesh = (b?: Bulge) => {
+  const line = (n: number, at: (t: number) => string) =>
+    `M${Array.from({ length: n + 1 }, (_, i) => at(i / n)).join("L")}`;
+  return [
+    ...Array.from({ length: 23 }, (_, i) => line(8, (t) => netPoint(i / 22, t, b))),
+    ...Array.from({ length: 10 }, (_, i) => line(22, (t) => netPoint(t, i / 9, b))),
+  ].join("");
+};
+const NET_BACK = netMesh();
+/* Yon va tepa to‘rlar: ustunlardan orqaga tortilgan */
+const NET_SIDES = [
+  ...Array.from({ length: 8 }, (_, i) => {
+    const v = i / 7;
+    return `M4 ${4 + 117 * v}L26 ${16 + 96 * v}M296 ${4 + 117 * v}L274 ${16 + 96 * v}`;
+  }),
+  ...Array.from(
+    { length: 23 },
+    (_, i) => `M${4 + (292 * i) / 22} 4L${26 + (248 * i) / 22} ${16 + Math.sin((i / 22) * Math.PI) * 3}`,
+  ),
+  "M11 8V119M18.500 12V115M289 8V119M281.500 12V115M12 8.500H288M19 12.500H281",
 ].join("");
 
-const STAND_PINES = Array.from({ length: 22 }, (_, i) => pine(i * 20 - 6, 118, 34 + noise(i + 31) * 40)).join("");
+const STAND_PINES = Array.from({ length: 40 }, (_, i) => pine(i * 20 - 200, 124, 40 + noise(i + 31) * 46)).join("");
 
-type Result = { key: number; goal: boolean };
+/* Qorboboning gaplari */
+const SAY = {
+  hello: ["Ho-ho-ho! Qani, tepib ko‘r-chi!"],
+  aim: ["Qayerga tepmoqchisan, a?", "Ko‘zingdan bilib turibman.", "Shoshma, tayyorlanib olay."],
+  wait: ["Kutyapman! Soqolim muzlab qoldi.", "Tepasanmi yoki choy ichib kelaymi?", "Qo‘rqma, tep!"],
+  goal: [
+    "O, zo‘r! Yaxshi tepding!",
+    "Gol! Qo‘lim yetmadi.",
+    "Qoyil! Buni kutmagandim.",
+    "Ana zarba! Haqiqiy futbolchi ekansan.",
+    "Barakalla! Yana bitta tep.",
+  ],
+  wrong: ["Meni aldading! Men narigi tomonga sakrabman.", "Voy, noto‘g‘ri tomonni tanlabman. Zo‘r gol!"],
+  corner: ["Naq burchakka! Buni hech kim ololmaydi.", "Tepa burchak! Qoyil qoldim."],
+  low: ["Pastdan o‘tkazib yubording. Ayyorsan!", "Yerlatib tepding, zo‘r! Egilishga ulgurmadim."],
+  curl: ["Qanday aylantirding buni? Zo‘r!", "To‘p burilib ketdi-ku! Ajoyib zarba."],
+  two: ["Ketma-ket ikkita! Qizib ketding.", "Yana gol! Bugun kuning ekan."],
+  three: ["Ketma-ket uchta! Sen ustasi ekansan.", "Uchinchi gol! Shlyapamni yechaman."],
+  many: ["Yana gol! Seni to‘xtatib bo‘lmaydi.", "Bas, bas! Darvozamga rahm qil.", "Bu yil eng zo‘r futbolchi sensan!"],
+  left: ["Chapga qiyshiq ketdi! O‘ngroqqa ol.", "Qiyshiq tepding! To‘p archazorga ketdi."],
+  right: ["O‘ngga qiyshiq ketdi! Chaproqqa ol.", "Qiyshiq-ku! Darvoza bu yoqda edi."],
+  over: ["Osmonga tepding! Bug‘ularim qo‘rqib ketdi.", "Baland ketdi! Pastroq tep.", "Oyga yetib bormadimi ishqilib?"],
+  post: ["Ustunga tegdi! Sal qoldi-ya!", "Jaranglab ketdi! Ustun meni qutqardi."],
+  bar: ["To‘singa tegdi! Bir qarich pastroq bo‘lsa, gol edi.", "Voy, to‘sin! Yuragim chiqib ketdi."],
+  save: [
+    "Ushladim! Yana bir urinib ko‘r.",
+    "Ho-ho! Qariman, lekin epchilman.",
+    "Yaxshi zarba, lekin men ham zo‘rman.",
+    "Bo‘lmadi! Burchakroqqa tep.",
+  ],
+  middle: ["Naq qo‘limga tepding! Chetroqqa ol.", "O‘rtada men turibman-ku!"],
+  weak: ["Bu pas-ku! Kuchliroq tep.", "Juda sekin. Oyog‘ing muzlab qoldimi?"],
+  back: ["Darvoza bu tomonda! To‘pni men tomon sur."],
+};
+type Mood = keyof typeof SAY;
+type Pose = "ready" | "dive" | "catch" | "happy" | "sad";
+
+function Santa() {
+  const arm = (
+    <>
+      <path fill="#d8402f" d="M-10 -4Q0 -12 10 -4L9 36H-9Z" />
+      <path fill="#a92c22" d="M3 -8Q10 -7 10 -4L9 36H3Z" opacity=".55" />
+      <rect x="-12" y="32" width="24" height="10" rx="5" fill="#fbfdfd" />
+      <path fill="#1c8f6b" d="M-11 41H11L13 56Q13 69 0 69T-13 56Z" />
+      <path fill="#1c8f6b" d="M9 44Q19 44 18 53Q17 58 11 57Z" />
+      <path stroke="#0f6249" strokeWidth="2" strokeLinecap="round" d="M-5 58V66M1 58V67M7 57V64" />
+    </>
+  );
+  return (
+    <svg viewBox="0 0 140 180" aria-hidden="true">
+      <g className="zm-legs">
+        <path fill="#c23627" d="M44 118H69V160H47Z" />
+        <path fill="#b02e21" d="M71 118H96L93 160H71Z" />
+        <path fill="#fbfdfd" d="M44 152h26v9H44ZM70 152h26v9H70Z" />
+        <path fill="#1d2428" d="M46 160h23v17H36q0-10 10-11ZM71 160h23v6q10 1 10 11H71Z" />
+      </g>
+      <path fill="#d8402f" d="M38 78Q70 60 102 78L107 128Q70 140 33 128Z" />
+      <path fill="#a92c22" d="M88 72Q98 74 102 78L107 128Q100 131 92 132Z" opacity=".5" />
+      <path fill="#fbfdfd" d="M32 124Q70 137 108 124L109 134Q70 147 31 134Z" />
+      <path fill="#1d2428" d="M35 106Q70 116 105 106L106 116Q70 126 34 116Z" />
+      <rect x="60" y="106" width="20" height="15" rx="3" fill="none" stroke="#ffcf5c" strokeWidth="4" />
+      <g className="zm-head">
+        <circle cx="70" cy="50" r="25" fill="#f6c7a3" />
+        <path
+          fill="#fbfdfd"
+          d="M45 48Q40 78 54 88Q62 97 70 97T86 88Q100 78 95 48Q90 60 82 59Q70 52 58 59Q50 60 45 48Z"
+        />
+        <path fill="#e3eef0" d="M52 74Q60 92 70 92T88 74Q84 97 70 97T52 74Z" />
+        <circle cx="54" cy="55" r="5" fill="#f09a80" opacity=".8" />
+        <circle cx="86" cy="55" r="5" fill="#f09a80" opacity=".8" />
+        <ellipse className="zm-mouth" cx="70" cy="69" rx="6" ry="4" fill="#8c2f2a" />
+        <path fill="#fff" d="M70 61Q60 57 52 66Q61 70 70 64Q79 70 88 66Q80 57 70 61Z" />
+        <circle cx="70" cy="57" r="6" fill="#e88d6f" />
+        <circle cx="61" cy="47" r="3.200" fill="#1d2428" />
+        <circle cx="79" cy="47" r="3.200" fill="#1d2428" />
+        <path stroke="#fbfdfd" strokeWidth="4" strokeLinecap="round" d="M55 40Q60 36 65 39M75 39Q80 36 85 40" />
+        <path fill="#d8402f" d="M46 33Q50 4 78 4Q104 8 108 36Q98 24 92 26L94 33Z" />
+        <path fill="#a92c22" d="M78 4Q104 8 108 36Q98 24 92 26Q90 12 78 4Z" opacity=".6" />
+        <circle cx="108" cy="38" r="7.500" fill="#fbfdfd" />
+        <rect x="42" y="27" width="56" height="13" rx="6.500" fill="#fbfdfd" />
+      </g>
+      <g transform="translate(40 84)">
+        <g className="zm-arm zm-arm-l">{arm}</g>
+      </g>
+      <g transform="translate(100 84) scale(-1 1)">
+        <g className="zm-arm zm-arm-r">{arm}</g>
+      </g>
+    </svg>
+  );
+}
+
+const clamp = (n: number, low: number, high: number) => Math.min(high, Math.max(low, n));
+const FAR = 0.42; // darvoza chizig‘ida to‘p shuncha kichrayadi
+
+type Shot = { x: number; y: number; power: number; curl: number }; // nishon, ekran koordinatasida
 
 function Pitch() {
-  const goal = useRef<HTMLButtonElement>(null);
+  const field = useRef<HTMLDivElement>(null);
+  const goal = useRef<HTMLDivElement>(null);
   const net = useRef<SVGPathElement>(null);
   const ball = useRef<HTMLSpanElement>(null);
-  const keeper = useRef<HTMLSpanElement>(null);
+  const spin = useRef<SVGSVGElement>(null);
+  const shadow = useRef<HTMLSpanElement>(null);
+  const diver = useRef<HTMLSpanElement>(null);
+  const guide = useRef<HTMLSpanElement>(null);
   const busy = useRef(false);
   const alive = useRef(true);
+  const streak = useRef(0);
+  const pull = useRef<{ x: number; y: number; t: number }[]>([]);
   const [score, setScore] = useState({ goals: 0, shots: 0 });
-  const [result, setResult] = useState<Result | null>(null);
+  const [gol, setGol] = useState(0);
+  const [pose, setPose] = useState<Pose>("ready");
+  const [talk, setTalk] = useState({ key: 0, text: SAY.hello[0] });
+  const [playing, setPlaying] = useState(false);
+
+  const say = (mood: Mood) =>
+    setTalk((old) => {
+      const fresh = SAY[mood].filter((text) => text !== old.text);
+      const list = fresh.length ? fresh : SAY[mood];
+      return { key: old.key + 1, text: list[Math.floor(Math.random() * list.length)] };
+    });
 
   useEffect(() => {
     alive.current = true;
@@ -1293,157 +1431,452 @@ function Pitch() {
     };
   }, []);
 
-  const shoot = async (e: ReactMouseEvent) => {
-    const frame = goal.current;
-    const b = ball.current;
-    const k = keeper.current;
-    if (busy.current || !frame || !b || !k) return;
+  // Uzoq tepilmasa, Qorbobo o‘zi gap boshlaydi
+  useEffect(() => {
+    if (playing) return;
+    const id = window.setTimeout(() => say("wait"), 16_000);
+    return () => window.clearTimeout(id);
+  }, [playing, score.shots]);
+
+  /* Oyoq yoki to‘p tekkan joydan qor sachraydi */
+  const puff = (x: number, y: number, size: number) => {
+    const box = field.current;
+    if (!box || calm()) return;
+    const f = box.getBoundingClientRect();
+    for (let i = 0; i < 9; i++) {
+      const bit = document.createElement("i");
+      const s = size * (0.3 + Math.random() * 0.6);
+      bit.className = "zm-puff";
+      bit.style.cssText = `width:${s}px;height:${s}px;left:${x - f.left - s / 2}px;top:${y - f.top - s / 2}px`;
+      box.append(bit);
+      const side = (Math.random() - 0.5) * size * 7;
+      const up = size * (1 + Math.random() * 2.4);
+      bit.animate(
+        [
+          { transform: "none", opacity: 1 },
+          { transform: `translate(${side * 0.6}px, ${-up}px)`, opacity: 0.9, offset: 0.4 },
+          { transform: `translate(${side}px, ${size * 0.4}px) scale(0.4)`, opacity: 0 },
+        ],
+        { duration: 420 + Math.random() * 260, easing: "ease-out" },
+      ).onfinish = () => bit.remove();
+    }
+  };
+
+  const shake = (x: number, y: number, power: number) => {
+    const path = net.current;
+    const g = goal.current?.getBoundingClientRect();
+    if (!path || !g || calm()) return;
+    const hit = { x: ((x - g.left) / g.width) * 300, y: ((y - g.top) / g.height) * 122 };
+    const start = performance.now();
+    const step = (now: number) => {
+      const t = (now - start) / 900;
+      if (t >= 1 || !alive.current) {
+        path.setAttribute("d", NET_BACK);
+        return;
+      }
+      const force = (0.45 + power * 0.5) * Math.cos(t * 15) * (1 - t) ** 2.4;
+      path.setAttribute("d", netMesh({ ...hit, force }));
+      requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  };
+
+  const shoot = async (shot: Shot) => {
+    const [f, g, b, k] = [field.current, goal.current, ball.current, diver.current];
+    if (busy.current || !f || !g || !b || !k || !spin.current || !shadow.current) return;
     busy.current = true;
+    setPlaying(true);
 
-    const g = frame.getBoundingClientRect();
+    const box = g.getBoundingClientRect();
     const from = b.getBoundingClientRect();
-    const bird = k.getBoundingClientRect();
-    const inside = (n: number, low: number, high: number) => Math.min(high, Math.max(low, n));
-    // Klaviatura bilan bosilganda joy tasodifiy tanlanadi
-    const aim = e.detail
-      ? { x: (e.clientX - g.left) / g.width, y: (e.clientY - g.top) / g.height }
-      : { x: Math.random(), y: Math.random() };
-    const x = inside(aim.x, 0.09, 0.91);
-    const y = inside(aim.y, 0.18, 0.84);
+    const santa = k.getBoundingClientRect();
+    const r = from.width / 2;
+    const cx = from.left + r;
+    const cy = from.top + r;
+    const floor = from.bottom; // to‘p turgan yer
+    const line = box.bottom; // darvoza chizig‘i
+    const horizon = (line - FAR * floor) / (1 - FAR);
+    const near = r * FAR;
+    const tx = shot.x;
+    const ty = Math.min(shot.y, line - near);
+    const { power, curl } = shot;
 
-    // Darvozabon taxmin qilib bir tomonga sakraydi
-    const guess = [0.2, 0.5, 0.8][Math.floor(Math.random() * 3)];
-    const saved = Math.abs(guess - x) < 0.17;
-    const kx = g.left + g.width * (saved ? x : guess) - (bird.left + bird.width / 2);
-    const ky = saved ? g.top + g.height * y - (bird.top + bird.height / 2) : -g.height * 0.16;
-    const lean = Math.sign(kx) * Math.min(62, Math.abs(kx) * 0.6);
+    // ---------- Zarba natijasi ----------
+    const post = Math.min(Math.abs(tx - box.left), Math.abs(tx - box.right)) < near + 2 && ty > box.top - near;
+    const bar = !post && Math.abs(ty - box.top) < near + 2 && tx > box.left && tx < box.right;
+    const inside = !post && !bar && tx > box.left && tx < box.right && ty > box.top;
+    const wide = clamp(Math.abs(tx - cx) / (box.width / 2), 0, 1);
+    const high = clamp((line - ty) / box.height, 0, 1);
+    const weak = power < 0.24;
+    const chance = weak
+      ? 0.95
+      : 0.98 - wide * 0.62 - power * 0.34 - (high > 0.7 ? wide * 0.3 : 0) - Math.min(Math.abs(curl) / box.width, 0.3);
+    const saved = inside && Math.random() < chance;
+    const fooled = inside && !saved && wide > 0.25 && Math.random() < 0.5;
 
-    const dx = g.left + g.width * x - (from.left + from.width / 2);
-    const dy = g.top + g.height * y - (from.top + from.height / 2);
-    const small = 0.5;
-    const speed = calm() ? 0.01 : 1;
-    const flight = 560 * speed;
-
-    const fly = b.animate(
-      Array.from({ length: 21 }, (_, i) => {
-        const t = i / 20;
-        const lift = Math.sin(t * Math.PI) * g.height * 0.32;
-        const bend = Math.sin(t * Math.PI) * dx * 0.16;
-        return {
-          transform: `translate(${dx * t + bend}px, ${dy * t - lift}px) rotate(${t * 560}deg) scale(${1 - (1 - small) * t})`,
-        };
-      }),
-      { duration: flight, easing: "cubic-bezier(0.2, 0.7, 0.5, 1)", fill: "forwards" },
+    // ---------- To‘p parvozi: tortish kuchi, sakrash, aylanish ----------
+    // d — masofa (0 — to‘p joyi, 1 — darvoza), X va h — to‘p joyidagi o‘lchamda
+    const metre = box.height / FAR / 2.44;
+    const gravity = 9.8 * metre;
+    const flight = 0.98 - 0.52 * power;
+    const X1 = (tx - cx) / FAR;
+    const h1 = Math.max(0, (line - ty) / FAR - r);
+    const rolls = h1 < 0.35 * metre && power < 0.5;
+    const lift = rolls ? 0 : (h1 + 0.5 * gravity * flight * flight) / flight;
+    const holds = saved && (wide < 0.3 || weak);
+    const chest = santa.top + santa.height / 2;
+    const palm = Math.max(
+      0,
+      (line - (chest + clamp(ty - chest, -santa.height * 0.35, santa.height * 0.1) + santa.height * 0.13)) / FAR - r,
     );
-    const dive = k.animate([{ transform: "none" }, { transform: `translate(${kx}px, ${ky}px) rotate(${lean}deg)` }], {
-      duration: flight * 0.86,
-      delay: flight * 0.14,
-      easing: "cubic-bezier(0.2, 0.7, 0.3, 1)",
-      fill: "forwards",
-    });
+    const dt = 1 / 60;
+    const total = flight + (holds ? 0.9 : 1.15);
+    const frames: Keyframe[] = [];
+    const shade: Keyframe[] = [];
+    let d = 0;
+    let X = 0;
+    let h = 0;
+    let vd = 1 / flight;
+    let vX = 0;
+    let vh = lift;
+    let arrived = false;
+    let netted = 0;
+    let landing: { at: number; x: number; y: number } | null = null;
+    const steps = Math.ceil(total / dt);
+    for (let i = 0; i <= steps; i++) {
+      const time = i * dt;
+      const t = Math.min(time / flight, 1);
+      if (time < flight) {
+        const before = X;
+        d = t;
+        X = X1 * t + curl * 4 * t * (1 - t);
+        h = rolls ? 0 : Math.max(0, lift * time - 0.5 * gravity * time * time);
+        vX = (X - before) / dt;
+        vh = lift - gravity * time;
+      } else {
+        if (!arrived) {
+          arrived = true;
+          X = X1;
+          h = h1;
+          d = 1;
+          const away = Math.sign(tx - cx) || 1;
+          if (post) {
+            const outer = Math.abs(tx - cx) > box.width / 2;
+            vd = -0.45 / flight;
+            vX = away * (outer ? 1 : -1) * (1.5 + power * 3) * metre;
+            vh = Math.max(vh, 0) * 0.4;
+          } else if (bar) {
+            vd = -0.4 / flight;
+            vX *= 0.4;
+            vh = (ty < box.top ? 3.2 : -1) * metre;
+          } else if (saved && !holds) {
+            vd = -0.24 / flight;
+            vX = away * (2.5 + power * 3) * metre;
+            vh = 1.6 * metre;
+          } else if (!inside && !holds) {
+            vX = X1 / flight - (curl * 4) / flight;
+          }
+        }
+        if (holds) {
+          // To‘p qo‘lqoplar orasiga tortiladi
+          h += (palm - h) * 0.22;
+        } else {
+          vh -= gravity * dt;
+          d += vd * dt;
+          X += vX * dt;
+          h += vh * dt;
+          if (inside && !saved && !netted && d >= 1.09) {
+            netted = time;
+            vd *= -0.05;
+            vX *= 0.1;
+            vh *= 0.15;
+          }
+          if (h < 0) {
+            h = 0;
+            if (!landing && !inside && !post && !bar) landing = { at: time, x: X, y: d };
+            vh = Math.abs(vh) > metre ? -vh * 0.42 : 0;
+            vX *= 0.75;
+            vd *= !inside && !post && !bar ? 0.4 : 0.8;
+          }
+        }
+      }
+      const s = 1 / (1 + d * (1 / FAR - 1));
+      const ground = horizon + (floor - horizon) * s;
+      const x = X * s;
+      const y = ground - (h + r) * s - cy;
+      const gone = clamp((total - time) / 0.22, 0, 1);
+      const seen = holds || (inside && !saved) ? 1 : gone;
+      frames.push({
+        transform: `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) scale(${s.toFixed(3)})`,
+        opacity: seen,
+      });
+      shade.push({
+        transform: `translate(${x.toFixed(1)}px, ${(ground - floor).toFixed(1)}px) scale(${(s * (1 + h / metre / 5)).toFixed(3)})`,
+        opacity: (seen * clamp(1 - h / metre / 3.4, 0.15, 1)).toFixed(2),
+      });
+    }
+
+    const rate = calm() ? 0.02 : 1;
+    const timing = { duration: total * 1000 * rate, fill: "forwards" } as const;
+    const wait = (sec: number) => new Promise((done) => window.setTimeout(done, Math.max(0, sec * 1000 * rate)));
+
+    // ---------- Qorbobo ----------
+    const sx = santa.left + santa.width / 2;
+    const sy = santa.top + santa.height / 2;
+    const tall = santa.height;
+    let gx = tx;
+    let gy = ty;
+    if (fooled) gx = 2 * cx - tx;
+    else if (!saved) gx = cx + clamp((tx - cx) * 0.62, -box.width * 0.36, box.width * 0.36);
+    if (fooled) gy = line - box.height * 0.5;
+    if (!inside) gy = Math.max(gy, box.top + box.height * 0.25);
+    const stands = holds || weak;
+    const up = Math.max(sy - gy, 0) + tall * 0.42;
+    const lean = stands ? 0 : clamp(Math.atan2(gx - sx, up), -1.5, 1.5);
+    const low = line - tall * 0.2;
+    const mx = stands ? gx - sx : gx - Math.sin(lean) * tall * 0.5 - sx;
+    const my = stands ? clamp(gy - sy, -tall * 0.35, tall * 0.1) : Math.min(gy + Math.cos(lean) * tall * 0.5, low) - sy;
+    const deg = (lean * 180) / Math.PI;
+    const flat = Math.abs(deg) > 28 ? Math.sign(deg) * 86 : deg * 0.2;
+    const lands = Math.abs(deg) > 28 ? low - sy : 0;
+    const reach = flight / total;
+    const dive = k.animate(
+      [
+        { transform: "none" },
+        {
+          transform: `translateY(${tall * 0.05}px) scaleY(0.93)`,
+          offset: reach * 0.32,
+          easing: "cubic-bezier(0.2, 0.7, 0.4, 1)",
+        },
+        {
+          transform: `translate(${mx}px, ${my}px) rotate(${deg}deg)`,
+          offset: reach,
+          easing: "cubic-bezier(0.5, 0, 0.9, 0.6)",
+        },
+        {
+          transform: `translate(${mx * (stands ? 1 : 1.08)}px, ${stands ? my : lands}px) rotate(${stands ? 0 : flat}deg)`,
+          offset: Math.min(reach + 0.2, 0.96),
+        },
+        {
+          transform: `translate(${mx * (stands ? 1 : 1.08)}px, ${stands ? my : lands}px) rotate(${stands ? 0 : flat}deg)`,
+        },
+      ],
+      timing,
+    );
+
+    // ---------- Zarba ----------
+    puff(cx, floor, r * 0.55);
+    b.dataset.at = "air";
+    const fly = b.animate(frames, timing);
+    const dark = shadow.current.animate(shade, timing);
+    const roll = spin.current.animate(
+      [{ transform: "none" }, { transform: `rotate(${(curl < 0 ? -1 : 1) * (500 + power * 700)}deg)` }],
+      { ...timing, easing: "cubic-bezier(0.2, 0.6, 0.4, 1)" },
+    );
+    await wait(flight * 0.3);
+    if (!alive.current) return;
+    setPose(stands ? "catch" : "dive");
+    await wait(flight * 0.7);
+    if (!alive.current) return;
+
+    // To‘p darvoza chizig‘iga yetdi
+    b.dataset.at = inside && !saved ? "net" : !inside && !post && !bar ? "behind" : "air";
+    const scored = inside && !saved;
+    streak.current = scored ? streak.current + 1 : 0;
+    setScore((s) => ({ goals: s.goals + (scored ? 1 : 0), shots: s.shots + 1 }));
+    if (scored) {
+      const run = streak.current;
+      setGol((n) => n + 1);
+      if (run > 3) say("many");
+      else if (run === 3) say("three");
+      else if (run === 2) say("two");
+      else if (wide > 0.68 && high > 0.6) say("corner");
+      else if (Math.abs(curl) > box.width * 0.16) say("curl");
+      else if (fooled) say("wrong");
+      else if (high < 0.22) say("low");
+      else say("goal");
+      await wait(netted - flight);
+      shake(tx, ty, power);
+    } else if (saved) say(weak ? "weak" : holds ? "middle" : "save");
+    else if (post) say("post");
+    else if (bar) say("bar");
+    else if (tx > box.left && tx < box.right) say("over");
+    else say(tx < cx ? "left" : "right");
+    if (post || bar) shake(tx, box.top + 20, 0.05);
+    if (landing) {
+      const { at, x, y } = landing as { at: number; x: number; y: number };
+      window.setTimeout(
+        () => {
+          const s = 1 / (1 + y * (1 / FAR - 1));
+          if (alive.current) puff(cx + x * s, horizon + (floor - horizon) * s, r * 0.4);
+        },
+        Math.max(0, at - flight) * 1000 * rate,
+      );
+    }
     await fly.finished.catch(() => {});
     if (!alive.current) return;
 
-    setScore((s) => ({ goals: s.goals + (saved ? 0 : 1), shots: s.shots + 1 }));
-    setResult((r) => ({ key: (r?.key ?? 0) + 1, goal: !saved }));
-
-    const end = `translate(${dx}px, ${dy}px) rotate(560deg) scale(${small})`;
-    const floor = g.bottom - from.height * small * 0.5 - (from.top + from.height / 2);
-    const after = saved
-      ? // qaytgan to‘p oldinga dumalaydi
-        [
-          { transform: end },
-          { transform: `translate(${dx * 1.35}px, ${-from.height * 0.2}px) rotate(120deg) scale(0.85)`, opacity: 0 },
-        ]
-      : [
-          { transform: end, easing: "ease-in" },
-          {
-            transform: `translate(${dx}px, ${floor}px) rotate(640deg) scale(${small})`,
-            easing: "ease-out",
-            offset: 0.4,
-          },
-          {
-            transform: `translate(${dx}px, ${floor - g.height * 0.1}px) rotate(690deg) scale(${small})`,
-            easing: "ease-in",
-            offset: 0.6,
-          },
-          { transform: `translate(${dx}px, ${floor}px) rotate(720deg) scale(${small})` },
-        ];
-    if (!saved) {
-      net.current?.animate(
-        [
-          { transform: "none" },
-          { transform: "scale(1.02, 1.09)" },
-          { transform: "scale(0.995, 0.97)" },
-          { transform: "none" },
-        ],
-        { duration: 620 * speed, easing: "ease-out" },
-      );
-    }
-    const rest = b.animate(after, { duration: 900 * speed, fill: "forwards" });
-    await rest.finished.catch(() => {});
-    if (!alive.current) return;
-
-    // Hamma o‘z joyiga qaytadi
-    k.animate([{ transform: getComputedStyle(k).transform }, { transform: "none" }], {
-      duration: 480 * speed,
-      easing: "cubic-bezier(0.34, 1.4, 0.64, 1)",
+    // ---------- Turib, joyiga qaytadi ----------
+    setPose(scored ? "sad" : "happy");
+    const rise = k.animate([{ transform: getComputedStyle(k).transform }, { transform: "none" }], {
+      duration: 620 * rate,
+      easing: "cubic-bezier(0.34, 1.2, 0.64, 1)",
     });
     dive.cancel();
-    fly.cancel();
-    rest.cancel();
+    if (scored || holds) await wait(0.45);
+    if (!alive.current) return;
+    [fly, dark, roll].forEach((a) => a.cancel());
+    delete b.dataset.at;
     b.animate(
       [
-        { transform: "translateY(-60px) scale(0.6)", opacity: 0 },
-        { transform: "none", opacity: 1 },
+        { transform: "translateY(-70px) scale(0.7)", opacity: 0, easing: "ease-in" },
+        { transform: "none", opacity: 1, offset: 0.55, easing: "ease-out" },
+        { transform: "translateY(-14px)", offset: 0.78, easing: "ease-in" },
+        { transform: "none" },
       ],
-      {
-        duration: 420 * speed,
-        easing: "cubic-bezier(0.34, 1.56, 0.64, 1)",
-      },
+      { duration: 520 * rate },
     );
+    await rise.finished.catch(() => {});
     busy.current = false;
+    if (!alive.current) return;
+    setPlaying(false);
+    window.setTimeout(() => alive.current && !busy.current && setPose("ready"), 1300);
+  };
+
+  /* Maydonga bosilsa, to‘p o‘sha joyga tepiladi. Klaviaturada nishon tasodifiy, ba’zan qiyshiq ham ketadi */
+  const aimAt = (at?: { x: number; y: number }) => {
+    const g = goal.current?.getBoundingClientRect();
+    if (!g) return;
+    const x = at?.x ?? g.left + g.width * (Math.random() * 1.16 - 0.08);
+    const y = at?.y ?? g.top + g.height * (Math.random() * 1.1 - 0.1);
+    const err = () => (Math.random() - 0.5) * g.width * 0.05;
+    shoot({ x: x + err(), y: y + err(), power: 0.55 + Math.random() * 0.35, curl: err() * 3 });
+  };
+  const press = useRef<{ x: number; y: number } | null>(null);
+  const lift = (e: ReactPointerEvent) => {
+    const from = press.current;
+    press.current = null;
+    if (from && Math.hypot(e.clientX - from.x, e.clientY - from.y) < 14) aimAt({ x: e.clientX, y: e.clientY });
+  };
+
+  /* To‘pni surib tepish: yo‘nalish, kuch va egri chiziq barmoqdan olinadi */
+  const read = (): Shot | null => {
+    const g = goal.current?.getBoundingClientRect();
+    const b = ball.current?.getBoundingClientRect();
+    const path = pull.current;
+    const a = path[0];
+    const z = path[path.length - 1];
+    if (!g || !b || !a || path.length < 2) return null;
+    const dx = z.x - a.x;
+    const dy = z.y - a.y;
+    const length = Math.hypot(dx, dy);
+    if (dy > -12) return null;
+    const cx = b.left + b.width / 2;
+    const cy = b.top + b.height / 2;
+    const recent = path.filter((p) => z.t - p.t < 110);
+    const first = recent[0] ?? a;
+    const speed = Math.hypot(z.x - first.x, z.y - first.y) / Math.max(z.t - first.t, 16);
+    // Uzoq mo‘ljallab qo‘yib yuborilsa ham zarba kuchsiz bo‘lib qolmaydi
+    const far = field.current?.offsetHeight ?? 400;
+    const power = clamp(Math.max(0.12 + speed * 0.42, (length / far) * 0.75), 0.12, 1);
+    // Chiziqdan eng ko‘p chetga chiqqan nuqta — aylanma zarba
+    let bow = 0;
+    for (const p of path) {
+      const off = ((p.x - a.x) * dy - (p.y - a.y) * dx) / length;
+      if (Math.abs(off) > Math.abs(bow)) bow = off;
+    }
+    const curl = Math.abs(bow) > 7 ? -bow * 2.4 : 0;
+    const reach = cy + dy;
+    if (reach < g.bottom) return { x: cx + dx, y: reach, power, curl };
+    // Qisqa surilsa, yo‘nalish davom ettiriladi, balandlikni kuch belgilaydi
+    return {
+      x: cx + (dx / -dy) * (cy - g.bottom),
+      y: g.bottom - g.height * clamp(power * 1.25 - 0.3, 0, 1.25),
+      power,
+      curl,
+    };
+  };
+
+  const point = () => {
+    const mark = guide.current;
+    const f = field.current?.getBoundingClientRect();
+    if (!mark || !f) return;
+    const shot = read();
+    mark.style.opacity = shot ? "1" : "0";
+    if (shot) mark.style.transform = `translate(${shot.x - f.left}px, ${shot.y - f.top}px)`;
+  };
+
+  const grab = (e: ReactPointerEvent<HTMLButtonElement>) => {
+    if (busy.current) return;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    pull.current = [{ x: e.clientX, y: e.clientY, t: e.timeStamp }];
+    if (Math.random() < 0.5) say("aim");
+  };
+  const drag = (e: ReactPointerEvent) => {
+    if (!pull.current.length) return;
+    pull.current.push({ x: e.clientX, y: e.clientY, t: e.timeStamp });
+    point();
+  };
+  const release = (e: ReactPointerEvent) => {
+    if (!pull.current.length) return;
+    pull.current.push({ x: e.clientX, y: e.clientY, t: e.timeStamp });
+    const shot = e.type === "pointerup" ? read() : null;
+    pull.current = [];
+    if (guide.current) guide.current.style.opacity = "0";
+    if (shot) shoot(shot);
+    else if (e.type === "pointerup") say("back");
   };
 
   return (
     <div className="zm-pitch">
       <SnowCap max={20} />
-      <div className="zm-field">
-        <svg viewBox="0 0 400 300" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+      <div ref={field} className="zm-field" data-playing={playing}>
+        <svg className="zm-ground" viewBox="0 0 400 300" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
           <defs>
-            <linearGradient id="zm-g-snow" x1="0" y1="116" x2="0" y2="300" gradientUnits="userSpaceOnUse">
-              <stop stopColor="#a5ccd6" />
-              <stop offset=".4" stopColor="#dceef2" />
-              <stop offset="1" stopColor="#8fbcc8" />
+            <linearGradient id="zm-g-snow" x1="0" y1="132" x2="0" y2="300" gradientUnits="userSpaceOnUse">
+              <stop stopColor="#9cc6d2" />
+              <stop offset=".34" stopColor="#d5eaef" />
+              <stop offset=".7" stopColor="#eef8fa" />
+              <stop offset="1" stopColor="#a9ced8" />
             </linearGradient>
+            <radialGradient id="zm-g-pool">
+              <stop stopColor="#fffdf2" stopOpacity=".85" />
+              <stop offset="1" stopColor="#fffdf2" stopOpacity="0" />
+            </radialGradient>
           </defs>
           <path fill="#0d3542" d={STAND_PINES} />
-          <path fill="url(#zm-g-snow)" d="M-300 118Q-100 110 60 115T340 114T700 118V300H-300Z" />
+          <path fill="url(#zm-g-snow)" d="M-300 134Q-160 112 -40 128T130 124T290 127T430 122T700 134V300H-300Z" />
           <path
-            fill="none"
-            stroke="#4e8c9d"
-            strokeOpacity=".5"
-            strokeWidth="2.5"
-            d="M-300 186H700M92 186L66 214H334L308 186M30 186L-26 262H426L370 186"
+            fill="#86b4c2"
+            opacity=".45"
+            d="M-300 146Q-60 134 100 143T340 141T700 146L700 152Q400 146 200 150T-300 152Z"
           />
-          <ellipse cx="200" cy="262" rx="7" ry="2.6" fill="#4e8c9d" opacity=".6" />
+          <ellipse cx="200" cy="214" rx="210" ry="62" fill="url(#zm-g-pool)" />
+          <g fill="none" stroke="#5a93a4" strokeOpacity=".55">
+            <path strokeWidth="2" d="M-300 186.500H700" />
+            <path strokeWidth="2.400" d="M58 186.500L24 212H376L342 186.500" />
+            <path strokeWidth="3.200" d="M-34 186.500L-150 281H550L434 186.500" />
+          </g>
+          <path
+            stroke="#8dbac8"
+            strokeOpacity=".5"
+            strokeWidth="3"
+            strokeLinecap="round"
+            d="M120 226l7 2M141 238l8 1M96 246l8 3M262 230l8-2M283 243l8 1M252 257l9 2M150 262l8-1M306 222l6 2M74 226l6 1"
+          />
         </svg>
         <span className="zm-lamp" />
         <span className="zm-lamp" />
 
-        <button ref={goal} type="button" className="zm-goal" onClick={shoot} aria-label="Darvozaga zarba berish">
-          <SnowCap max={11} />
-          <svg viewBox="0 0 300 130" preserveAspectRatio="none" aria-hidden="true">
-            <path ref={net} className="zm-net" d={NET} />
-            <path className="zm-posts" d="M4 130V4H296V130" />
+        <div ref={goal} className="zm-goal">
+          <svg viewBox="0 0 300 122" preserveAspectRatio="none" aria-hidden="true">
+            <path className="zm-net" d={NET_SIDES} />
+            <path ref={net} className="zm-net" d={NET_BACK} />
           </svg>
-        </button>
-        <span ref={keeper} className="zm-keeper">
-          <Bird />
-        </span>
-        <span className="zm-shadow" />
+        </div>
+        <span ref={shadow} className="zm-shadow" />
         <span ref={ball} className="zm-football">
-          <svg viewBox="0 0 100 100" aria-hidden="true">
+          <svg ref={spin} viewBox="0 0 100 100" aria-hidden="true">
             <clipPath id="zm-round">
               <circle cx="50" cy="50" r="48" />
             </clipPath>
@@ -1451,17 +1884,53 @@ function Pitch() {
             <g clipPath="url(#zm-round)">
               <path d={PATCHES} fill="#0d2f3a" />
               <path d={SEAMS} fill="none" stroke="#0d2f3a" strokeWidth="3" />
-              <path d="M8 66A48 48 0 0 0 92 66A60 60 0 0 1 8 66Z" fill="#3b7183" opacity=".35" />
             </g>
           </svg>
         </span>
-        {result && (
-          <span key={result.key} className="zm-result" data-goal={result.goal} aria-hidden="true">
-            {result.goal ? "Gol!" : "Qush ushladi!"}
+        <span className="zm-keeper">
+          <span ref={diver} className="zm-santa" data-pose={pose}>
+            <Santa />
+          </span>
+        </span>
+        <div className="zm-frame" aria-hidden="true">
+          <SnowCap max={9} />
+        </div>
+
+        <button
+          type="button"
+          className="zm-aim"
+          aria-label="Darvozaga zarba berish"
+          onPointerDown={(e) => {
+            press.current = { x: e.clientX, y: e.clientY };
+          }}
+          onPointerUp={lift}
+          onPointerCancel={() => {
+            press.current = null;
+          }}
+          onClick={(e) => e.detail === 0 && aimAt()}
+        />
+        <button
+          type="button"
+          className="zm-grab"
+          tabIndex={-1}
+          aria-hidden="true"
+          onPointerDown={grab}
+          onPointerMove={drag}
+          onPointerUp={release}
+          onPointerCancel={release}
+        />
+        <span ref={guide} className="zm-target" aria-hidden="true" />
+
+        <p key={talk.key} className="zm-talk" role="status">
+          {talk.text}
+        </p>
+        {gol > 0 && (
+          <span key={gol} className="zm-result" aria-hidden="true">
+            Gol!
           </span>
         )}
       </div>
-      <p className="zm-score" role="status">
+      <p className="zm-score">
         <span>
           <b>{score.goals}</b> gol
         </span>
@@ -2082,12 +2551,18 @@ html:has(.zh-lightbox[open]) { overflow: hidden; }
 .zm .zm-sport > p { margin-top: 8px; color: var(--mist); font-size: 1.06rem; }
 .zm-pitch { margin-top: 44px; border-radius: 32px; }
 .zm-field {
+  --goal-x: 7%;
+  --goal-y: 29.5%;
+  --goal-h: 33%;
+  --ball: 12.5%;
   position: relative;
   overflow: hidden;
   aspect-ratio: 1 / 1.06;
   border-radius: 32px 32px 0 0;
   background: linear-gradient(#06202b, #17586a 40%);
   isolation: isolate;
+  user-select: none;
+  -webkit-user-select: none;
 }
 .zm-field > svg { position: absolute; inset: 0; width: 100%; height: 100%; }
 .zm-lamp { position: absolute; top: 5%; left: 6%; width: 40px; height: 14px; border-radius: 4px; background: #fffbe9; }
@@ -2098,32 +2573,127 @@ html:has(.zh-lightbox[open]) { overflow: hidden; }
   inset: -90px -110px;
   background: radial-gradient(closest-side, rgb(255 246 214 / 0.55), rgb(255 246 214 / 0.12) 45%, transparent);
 }
-.zm .zm-goal { position: absolute; left: 13%; right: 13%; top: 25%; height: 37.5%; cursor: crosshair; }
+.zm-goal, .zm-frame { position: absolute; left: var(--goal-x); right: var(--goal-x); top: var(--goal-y); height: var(--goal-h); }
+.zm-goal { z-index: 1; }
 .zm-goal svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
-.zm-net { fill: rgb(6 32 43 / 0.16); stroke: rgb(255 255 255 / 0.62); stroke-width: 1.2; transform-origin: 50% 0; }
-.zm-posts { fill: none; stroke: #fff; stroke-width: 7; stroke-linejoin: round; }
-.zm-keeper { position: absolute; left: 41.5%; top: 45%; width: 17%; pointer-events: none; }
-.zm-keeper svg { display: block; width: 100%; }
-.zm-football, .zm-shadow { position: absolute; left: 42.5%; bottom: 7%; width: 15%; aspect-ratio: 1; pointer-events: none; }
-.zm-football { will-change: transform; }
-.zm-football svg { display: block; width: 100%; height: 100%; }
-.zm-shadow { bottom: 5%; aspect-ratio: 4; border-radius: 50%; background: radial-gradient(closest-side, rgb(8 44 58 / 0.6), transparent); }
-.zm-result {
+.zm-net { fill: none; stroke: rgb(255 255 255 / 0.6); stroke-width: 0.8; }
+.zm-frame {
+  z-index: 4;
+  border: solid #fff;
+  border-width: 6px 6px 0;
+  border-radius: 4px 4px 0 0;
+  box-shadow: inset 2px 2px 0 -0.5px #a9c4cc, 1px 0 0 #b9d0d7;
+  margin: -3px;
+  pointer-events: none;
+}
+.zm-frame .zh-cap { margin: -6px 0 0 -6px; }
+.zm-keeper {
   position: absolute;
   z-index: 3;
-  inset: 6% 0 auto;
-  color: var(--snow);
-  font-size: clamp(2rem, 9vw, 4rem);
+  left: 50%;
+  top: calc(var(--goal-y) + var(--goal-h) * 0.2);
+  height: calc(var(--goal-h) * 0.83);
+  aspect-ratio: 140 / 180;
+  margin-left: calc(var(--goal-h) * -0.34);
+  transform: translateX(-50%);
+  margin-left: 0;
+  pointer-events: none;
+}
+.zm-santa { display: block; height: 100%; will-change: transform; }
+.zm-santa svg { display: block; width: 100%; height: 100%; overflow: visible; animation: zm-shift 1.5s ease-in-out infinite alternate; }
+.zm-field[data-playing="true"] .zm-santa svg { animation-play-state: paused; }
+@keyframes zm-shift { from { transform: translateX(-9%) rotate(-2deg); } to { transform: translateX(9%) rotate(2deg); } }
+.zm-arm { transform: rotate(58deg); transition: transform 0.24s cubic-bezier(0.3, 0.9, 0.4, 1); }
+[data-pose="dive"] .zm-arm { transform: rotate(187deg) scaleY(1.42); }
+[data-pose="catch"] .zm-arm { transform: rotate(-30deg) scaleY(0.78); }
+[data-pose="happy"] .zm-arm { transform: rotate(158deg); }
+[data-pose="sad"] .zm-arm { transform: rotate(8deg); }
+.zm-head { transform-box: fill-box; transform-origin: 50% 80%; transition: transform 0.35s var(--ease); }
+[data-pose="sad"] .zm-head { transform: translateY(5px) rotate(-9deg); }
+[data-pose="happy"] .zm-head { transform: translateY(-3px) rotate(6deg); }
+.zm-mouth { transform-box: fill-box; transform-origin: 50% 50%; transition: transform 0.25s; }
+[data-pose="happy"] .zm-mouth, [data-pose="dive"] .zm-mouth { transform: scale(1.35, 1.7); }
+.zm-football, .zm-shadow { position: absolute; left: calc(50% - var(--ball) / 2); bottom: 6%; width: var(--ball); aspect-ratio: 1; pointer-events: none; }
+.zm-football { z-index: 5; will-change: transform; }
+.zm-football[data-at="net"] { z-index: 2; }
+.zm-football[data-at="behind"] { z-index: 0; }
+.zm-football svg { display: block; width: 100%; height: 100%; }
+.zm-football::after {
+  content: "";
+  position: absolute;
+  inset: 2%;
+  border-radius: 50%;
+  background: radial-gradient(circle at 36% 26%, rgb(255 255 255 / 0.55), rgb(255 255 255 / 0) 32%), radial-gradient(circle at 42% 34%, transparent 50%, rgb(8 44 58 / 0.55) 100%);
+}
+.zm-shadow { z-index: 0; bottom: 4.6%; aspect-ratio: 3.6; border-radius: 50%; background: radial-gradient(closest-side, rgb(8 44 58 / 0.65), transparent); transform-origin: 50% 50%; }
+.zm-puff { position: absolute; z-index: 5; border-radius: 50%; background: #fff; pointer-events: none; }
+.zm .zm-aim { position: absolute; z-index: 6; inset: 0; width: 100%; height: 100%; cursor: crosshair; }
+.zm .zm-aim:focus-visible { outline-offset: -6px; border-radius: 32px 32px 0 0; }
+.zm .zm-grab { position: absolute; z-index: 7; left: 50%; bottom: 0; width: 34%; height: 25%; transform: translateX(-50%); touch-action: none; cursor: grab; }
+.zm .zm-grab:active { cursor: grabbing; }
+.zm-target {
+  position: absolute;
+  z-index: 6;
+  left: -19px;
+  top: -19px;
+  width: 38px;
+  height: 38px;
+  border: 3px solid var(--red);
+  border-radius: 50%;
+  background: radial-gradient(circle, var(--red) 4px, transparent 4.5px), rgb(255 255 255 / 0.35);
+  opacity: 0;
+  pointer-events: none;
+}
+.zm .zm-talk {
+  position: absolute;
+  z-index: 8;
+  left: 50%;
+  bottom: calc(100% - var(--goal-y) + 10px);
+  width: max-content;
+  max-width: min(76%, 23em);
+  margin: 0;
+  padding: 10px 18px 11px;
+  border-radius: 22px;
+  color: var(--ground);
+  background: #fbfeff;
+  box-shadow: 0 14px 28px -12px rgb(0 8 14 / 0.8);
+  font-size: clamp(1rem, 4.3vw, 1.25rem);
+  font-weight: 600;
+  line-height: 1.28;
+  letter-spacing: -0.015em;
+  text-align: center;
+  text-wrap: balance;
+  pointer-events: none;
+  transform: translateX(-50%);
+  transform-origin: 0 100%;
+  animation: zm-talk 0.5s var(--spring);
+}
+.zm-talk::after {
+  content: "";
+  position: absolute;
+  left: calc(50% - 4px);
+  top: calc(100% - 2px);
+  width: 24px;
+  height: 20px;
+  background: inherit;
+  clip-path: polygon(0 0, 100% 0, 22% 100%);
+}
+@keyframes zm-talk { from { opacity: 0; transform: scale(0.5) translateX(-50%); } }
+.zm-result {
+  position: absolute;
+  z-index: 8;
+  inset: 64% 0 auto;
+  color: var(--red);
+  font-size: clamp(3.4rem, 17vw, 6.4rem);
   font-weight: 800;
   line-height: 1.1;
   letter-spacing: -0.05em;
   text-align: center;
-  text-shadow: 0 4px 18px rgb(0 14 22 / 0.7);
+  text-shadow: 0 3px 0 #fff, 0 10px 24px rgb(0 30 44 / 0.35);
   pointer-events: none;
   opacity: 0;
   animation: zm-result 1.5s var(--ease);
 }
-.zm-result[data-goal="true"] { color: #ffd76a; font-size: clamp(3.4rem, 17vw, 6.4rem); }
 @keyframes zm-result {
   from { opacity: 0; transform: scale(0.4) rotate(-6deg); }
   18%, 74% { opacity: 1; transform: none; }
@@ -2152,9 +2722,8 @@ html:has(.zh-lightbox[open]) { overflow: hidden; }
   .zm-garland li:nth-child(n) { flex: 1 1 0; }
   .zm-garland li:nth-child(n) .zm-ball { width: min(10.5vw, 118px); }
   .zm-field { aspect-ratio: 16 / 9; }
-  .zm .zm-goal { left: 25%; right: 25%; top: 17%; height: 49%; }
-  .zm-keeper { left: 45%; top: 40%; width: 10%; }
-  .zm-football, .zm-shadow { left: 45.75%; width: 8.5%; }
+  .zm-field { --goal-x: 22%; --goal-y: 28%; --goal-h: 38%; --ball: 6.6%; }
+  .zm .zm-grab { width: 18%; }
   .zm-sport { text-align: center; }
   .zm .zm-score { gap: 64px; }
 }
@@ -2245,7 +2814,7 @@ export default function News() {
                 <SnowCap text rate={1.6} />
               </span>
             </h2>
-            <p>Eng sevimli sport turim futbol. Darvozaga bosing va gol uring.</p>
+            <p>Eng sevimli sport turim futbol. To‘pni darvoza tomon suring yoki nishonni bosing.</p>
             <Pitch />
           </section>
         </div>
