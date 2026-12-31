@@ -27,11 +27,15 @@ import { SiNike } from "react-icons/si";
 
 import yorMusic from "./yor.mp3";
 import prichinMusic from "./prichin.mp3";
+import musiqa0 from "./musiqa.mp3";
+import musiqa1 from "./musiqa1.mp3";
+import musiqa2 from "./musiqa2.mp3";
 
 import video0 from "./video.mp4";
 import video1 from "./video1.mp4";
 import video2 from "./video2.mp4";
 import video3 from "./video3.mp4";
+import video4 from "./video4.mp4";
 
 import photo from "./rasm2.jpg";
 
@@ -50,9 +54,30 @@ const TRACKS = [
     color: "#8fd6e8",
     sky: "linear-gradient(#0a2440, #1f5f83 45%, #7fc1d4 78%, #dff3f4)",
   },
+  {
+    title: "Musiqa", // musiqa.mp3
+    artist: "",
+    src: musiqa0,
+    color: "#f7b0a1",
+    sky: "linear-gradient(#1d2b4a, #7a4a68 44%, #e88a7d 76%, #ffd3b8)",
+  },
+  {
+    title: "Ты и Я",
+    artist: "Xcho",
+    src: musiqa1,
+    color: "#a9dfc0",
+    sky: "linear-gradient(#0b2b3a, #2a6f73 45%, #86c9ae 78%, #e6f5dc)",
+  },
+  {
+    title: "Daydi",
+    artist: "G‘aybulla Tursunov",
+    src: musiqa2,
+    color: "#f3d98b",
+    sky: "linear-gradient(#14284a, #4b5f86 44%, #c9a77f 76%, #fbe6b0)",
+  },
 ];
 
-const VIDEOS = [video0, video1, video2, video3];
+const VIDEOS = [video0, video1, video2, video3, video4];
 
 const TELEGRAM = "https://t.me/erkinovziyodullo";
 const PHONE = { label: "+998 95 057 10 17", url: "tel:+998950571017" };
@@ -1332,10 +1357,15 @@ function VideoPlayer({ video, audio }: MediaRefs) {
     setJumped({ key: 0, side: 1 });
   };
 
+  // Yotiq video yuklanib lenta kengaysa, tanlangan video (goal) qayta o‘rtaga olinadi
+  const swiping = useRef(false);
+  const goal = useRef<number | null>(null);
+
   const slideAt = (n: number) => items.current[n]?.closest<HTMLElement>(".zh-slide");
 
   const goTo = (n: number) => {
     const next = wrap(n, VIDEOS.length);
+    goal.current = next;
     const box = reel.current;
     const slide = slideAt(next);
     if (box && slide) {
@@ -1345,6 +1375,11 @@ function VideoPlayer({ video, audio }: MediaRefs) {
       });
     }
     select(next);
+  };
+
+  const onSwipe = () => {
+    swiping.current = true;
+    goal.current = null;
   };
 
   // Surish tugagach, o‘rtada qolgan video faol bo‘ladi
@@ -1358,7 +1393,17 @@ function VideoPlayer({ video, audio }: MediaRefs) {
         const s = slideAt(n);
         return s ? Math.abs(s.offsetLeft + s.offsetWidth / 2 - middle) : Infinity;
       });
-      select(gaps.indexOf(Math.min(...gaps)));
+      const nearest = gaps.indexOf(Math.min(...gaps));
+      swiping.current = false;
+      if (goal.current !== null) {
+        // Hali yetib bormagan bo‘lsa, yana o‘sha videoga suriladi
+        if (gaps[goal.current] > 3) {
+          goTo(goal.current);
+          return;
+        }
+        goal.current = null;
+      }
+      select(nearest);
     }, 90);
   };
 
@@ -1366,7 +1411,7 @@ function VideoPlayer({ video, audio }: MediaRefs) {
     <section ref={section} aria-label="Video" className="zh-video" data-seen={seen}>
       <div className="zh-stage">
         <canvas ref={glow} width={12} height={16} className="zh-glow" aria-hidden="true" />
-        <div ref={reel} className="zh-reel" onScroll={onScroll}>
+        <div ref={reel} className="zh-reel" onScroll={onScroll} onTouchMove={onSwipe} onWheel={onSwipe}>
           {VIDEOS.map((src, i) => (
             <div key={i} className="zh-slide" data-active={i === index} data-playing={i === index && playing}>
               <div className="zh-frame">
@@ -1380,11 +1425,14 @@ function VideoPlayer({ video, audio }: MediaRefs) {
                   onLoadedMetadata={(e) => {
                     // Video qanday o‘lchamda bo‘lsa, ramka ham shunday: kesilmaydi, qora chet qolmaydi
                     const v = e.currentTarget;
-                    if (v.videoWidth)
-                      v.closest<HTMLElement>(".zh-slide")?.style.setProperty(
-                        "--ratio",
-                        String(v.videoWidth / v.videoHeight),
-                      );
+                    const slide = v.closest<HTMLElement>(".zh-slide");
+                    if (!v.videoWidth || !slide) return;
+                    const before = slide.offsetWidth;
+                    slide.style.setProperty("--ratio", String(v.videoWidth / v.videoHeight));
+                    if (slide.offsetWidth !== before) {
+                      if (!swiping.current) goal.current ??= index;
+                      onScroll();
+                    }
                   }}
                   onClick={(e) => onTap(i, e.clientX, e.timeStamp, e.currentTarget.getBoundingClientRect())}
                   onPointerDown={() => onHold(i)}
@@ -2814,7 +2862,7 @@ html:has(.zh-lightbox[open]) { overflow: hidden; }
 }
 .zh-frame { position: relative; height: 100%; border-radius: 28px; background: var(--deep); }
 .zh-slide:first-child { margin-left: calc((100cqw - var(--wide)) / 2); }
-.zh-slide:nth-child(4) { margin-right: calc((100cqw - var(--wide)) / 2); }
+.zh-slide:last-child { margin-right: calc((100cqw - var(--wide)) / 2); }
 .zh-slide[data-active="true"] { opacity: 1; }
 .zh .zh-slide video {
   display: block;
@@ -3095,6 +3143,7 @@ html:has(.zh-lightbox[open]) { overflow: hidden; }
   letter-spacing: -0.035em;
 }
 .zh-news span { flex: 1; }
+@media (max-width: 359px) { .zh .zh-news span { font-size: 1.15rem; white-space: nowrap; } }
 .zh-tile {
   position: relative;
   display: grid;
