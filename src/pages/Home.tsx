@@ -26,12 +26,15 @@ import video0 from "./video.mp4";
 import video1 from "./video1.mp4";
 import video2 from "./video2.mp4";
 import video3 from "./video3.mp4";
+import video4 from "./video4.mp4";
+import video5 from "./video5.mp4";
+import video6 from "./video6.mp4";
 
 import photo from "./rasm2.jpg";
 
-const VIDEOS = [video0, video1, video2, video3];
+const VIDEOS = [video0, video1, video2, video3, video4, video5, video6];
 // Usti va osti bo‘sh videolar: katta ekranda faqat o‘rtadagi tasvir ko‘rinadi (eni / bo‘yi)
-const CUTS: (number | null)[] = [1.8, null, 1.8, null];
+const CUTS: (number | null)[] = [1.8, null, 1.8, null, null, null, null];
 
 const TELEGRAM = "https://t.me/erkinovziyodullo";
 const PHONE = { label: "+998 95 057 10 17", url: "tel:+998950571017" };
@@ -1325,13 +1328,15 @@ const GIRIH = Array.from({ length: 6 }, (_, n) => 97 * 0.765 ** n)
   })
   .join("");
 
-type Voice = { level: () => number; stop: () => void };
+type Voice = { level: () => number; tone: (n: number) => number; stop: () => void };
+const TONES = 40; // ovoz shuncha balandlikka ajratiladi, har biri bitta nur
 
 /* Tilovat ovozining kuchi (0..1). Tovush yo‘liga tegmaydi: faqat nusxasini eshitadi.
    Brauzer nusxa bermasa (iPhone), nur sokin nafas oladi */
 function listen(video: HTMLVideoElement): Voice {
   const calmly: Voice = {
     level: () => 0.34 + 0.2 * Math.sin(video.currentTime * 1.9) + 0.12 * Math.sin(video.currentTime * 4.3),
+    tone: (n) => (0.24 + 0.2 * Math.sin(video.currentTime * 2.1 + n * 0.5)) * (0.7 + 0.3 * Math.sin(n * 1.7)),
     stop: () => {},
   };
   const source = video as HTMLVideoElement & { captureStream?: () => MediaStream };
@@ -1346,14 +1351,17 @@ function listen(video: HTMLVideoElement): Voice {
     ear.fftSize = 512;
     ctx.createMediaStreamSource(new MediaStream(tracks)).connect(ear);
     const wave = new Uint8Array(ear.fftSize);
+    const tones = new Uint8Array(ear.frequencyBinCount);
     return {
       level: () => {
         if (ctx.state !== "running") return calmly.level();
         ear.getByteTimeDomainData(wave);
+        ear.getByteFrequencyData(tones);
         let sum = 0;
         for (const v of wave) sum += (v - 128) ** 2;
         return Math.min(Math.sqrt(sum / wave.length) / 34, 1);
       },
+      tone: (n) => (ctx.state === "running" ? (tones[n + 1] / 255) ** 1.6 : calmly.tone(n)),
       stop: () => {
         tracks.forEach((track) => track.stop());
         ctx.close().catch(() => {});
@@ -1429,6 +1437,20 @@ function Night({ light }: { light: (n: number) => (el: HTMLElement | null) => vo
           ))}
         </svg>
       ))}
+      <span className="zh-meteor" />
+      {[0, 1, 2].map((n) => (
+        <span key={n} className="zh-dove" style={cssVars({ "--n": n })}>
+          <svg viewBox="0 0 60 44">
+            <path
+              fill="#dcebee"
+              d="M4 27Q14 21 26 22Q38 20 46 17Q50 14 53 17L58 19L53 21Q48 30 34 31Q20 32 12 29L2 33Z"
+            />
+          </svg>
+          <svg className="zh-wing" viewBox="0 0 60 44">
+            <path fill="#ffffff" d="M24 24Q18 10 6 2Q28 4 41 23Q33 28 24 24Z" />
+          </svg>
+        </span>
+      ))}
       <svg className="zh-hilol" viewBox="0 0 100 100">
         <path fill="#ffe9b8" d="M62 8A44 44 0 1 0 92 66A36 36 0 1 1 62 8Z" />
       </svg>
@@ -1485,7 +1507,7 @@ function motes(canvas: HTMLCanvasElement, keepOff: () => [DOMRect | undefined, D
   const dot = document.createElement("canvas");
   dot.width = dot.height = 48;
   const pen = dot.getContext("2d");
-  if (!ctx || !pen) return () => {};
+  if (!ctx || !pen) return null;
   const shine = pen.createRadialGradient(24, 24, 0, 24, 24, 24);
   shine.addColorStop(0, "rgb(255 250 228)");
   shine.addColorStop(0.16, "rgb(255 226 150 / 0.9)");
@@ -1501,13 +1523,99 @@ function motes(canvas: HTMLCanvasElement, keepOff: () => [DOMRect | undefined, D
     seed: Math.random() * 7,
   }));
   let [video, words] = keepOff();
+  const rays = new Float32Array(TONES);
+  let calmIn = 0;
+  const sparks: { x: number; y: number; vx: number; vy: number; life: number; size: number }[] = [];
+  // Video chetidagi nuqta: t 0..1 bo‘ylab aylanadi, n — tashqariga yo‘nalish
+  const edge = (r: DOMRect, t: number) => {
+    let d = t * 2 * (r.width + r.height);
+    if (d < r.width) return { x: r.left + d, y: r.top, nx: 0, ny: -1 };
+    d -= r.width;
+    if (d < r.height) return { x: r.right, y: r.top + d, nx: 1, ny: 0 };
+    d -= r.height;
+    if (d < r.width) return { x: r.right - d, y: r.bottom, nx: 0, ny: 1 };
+    return { x: r.left, y: r.bottom - (d - r.width), nx: -1, ny: 0 };
+  };
+  const burst = (count: number) => {
+    if (!video || sparks.length > 90) return;
+    for (let i = 0; i < count; i++) {
+      const p = edge(video, Math.random());
+      const push = 30 + Math.random() * 110;
+      const side = (Math.random() - 0.5) * 70;
+      sparks.push({
+        x: p.x,
+        y: p.y,
+        vx: p.nx * push + p.ny * side,
+        vy: p.ny * push + p.nx * side,
+        life: 1,
+        size: 7 + Math.random() * 14,
+      });
+    }
+  };
+  // Nur toji: ovozning har bir balandligi video atrofida alohida nur bo‘lib uzayadi
+  const crown = (dt: number, level: number, tone: (n: number) => number) => {
+    if (!video) return;
+    for (let n = 0; n < TONES; n++) {
+      const now = tone(n);
+      rays[n] += (now - rays[n]) * (1 - Math.exp(-dt * (now > rays[n] ? 16 : 5)));
+    }
+    const round = 30;
+    const gap = 9;
+    const limit = 34;
+    calmIn = Math.min(1, calmIn + dt / 0.9);
+    ctx.beginPath();
+    const ray = (x: number, y: number, nx: number, ny: number, from: number) => {
+      const long = 2 + rays[Math.min(TONES - 1, Math.floor(from * TONES))] * limit;
+      ctx.moveTo(x + nx * gap, y + ny * gap);
+      ctx.lineTo(x + nx * (gap + long), y + ny * (gap + long));
+    };
+    const flat = video.width / 2 - round;
+    for (let d = 5; d < flat; d += 10) {
+      for (const side of [-1, 1]) {
+        const x = video.left + video.width / 2 + side * d;
+        ray(x, video.top, 0, -1, d / flat);
+        if (!words) ray(x, video.bottom, 0, 1, d / flat);
+      }
+    }
+    const tall = video.height / 2 - round;
+    for (let d = 5; d < tall; d += 10) {
+      for (const side of [-1, 1]) {
+        const y = video.top + video.height / 2 + side * d;
+        ray(video.left, y, -1, 0, d / tall);
+        ray(video.right, y, 1, 0, d / tall);
+      }
+    }
+    ctx.lineCap = "round";
+    ctx.strokeStyle = "#ffeabf";
+    ctx.lineWidth = 2.5;
+    ctx.globalAlpha = (0.4 + level * 0.6) * calmIn;
+    ctx.stroke();
+  };
   let tick = 0;
   const within = (r: DOMRect | undefined, x: number, y: number, gap: number) =>
     r && x > r.left - gap && x < r.right + gap && y > r.top - gap && y < r.bottom + gap;
-  return (now: number, dt: number, level: number) => {
-    if (tick++ % 24 === 0) [video, words] = keepOff();
+  const draw = (now: number, dt: number, level: number, tone: ((n: number) => number) | null, settled: boolean) => {
+    if (tick++ % 8 === 0) [video, words] = keepOff();
     ctx.setTransform(k, 0, 0, k, 0, 0);
     ctx.clearRect(0, 0, w, h);
+    if (settled) crown(dt, level, tone ?? (() => 0));
+    else calmIn = 0;
+    for (let i = sparks.length - 1; i >= 0; i--) {
+      const s = sparks[i];
+      s.life -= dt / 1.7;
+      if (s.life <= 0) {
+        sparks.splice(i, 1);
+        continue;
+      }
+      const slow = Math.exp(-dt * 1.8);
+      s.vx *= slow;
+      s.vy = s.vy * slow - 16 * dt;
+      s.x += s.vx * dt;
+      s.y += s.vy * dt;
+      if (within(words, s.x, s.y, 8)) continue;
+      ctx.globalAlpha = Math.min(1, s.life * 1.6);
+      ctx.drawImage(dot, s.x - s.size / 2, s.y - s.size / 2, s.size, s.size);
+    }
     for (const m of all) {
       m.y -= (7 + level * 46) * m.near * dt;
       m.x += Math.sin(now / 1900 + m.seed) * 9 * m.near * dt;
@@ -1523,6 +1631,7 @@ function motes(canvas: HTMLCanvasElement, keepOff: () => [DOMRect | undefined, D
       ctx.drawImage(dot, m.x - size / 2, m.y - size / 2, size, size);
     }
   };
+  return { draw, burst };
 }
 
 /* ==================== VIDEO (3D karusel) ==================== */
@@ -1736,7 +1845,9 @@ function VideoPlayer() {
     let last = 0;
     let before = 0;
     let ring = 0;
-    let drift: ReturnType<typeof motes> | null = null;
+    let drift: ReturnType<typeof motes> = null;
+    let shown: HTMLVideoElement | null = null;
+    let arrive = 0;
     const prepare = () => {
       drift =
         dust.current &&
@@ -1763,10 +1874,22 @@ function VideoPlayer() {
         const float = Math.sin(now / 2600) * 3;
         stage.current.style.transform = `translateY(${float.toFixed(2)}px) scale(${(1 + slow * 0.022).toFixed(4)})`;
       }
-      drift?.(now, dt, level);
+      // Yangi video o‘rniga kelganda atrofidan uchqun sochiladi
+      if (shown !== video.current) {
+        shown = video.current;
+        arrive = now + 850;
+      }
+      if (arrive && now > arrive) {
+        arrive = 0;
+        drift?.burst(60);
+      }
+      const ear = voice.current;
+      const tone = ear && (video.current?.muted ? (n: number) => 0.16 + 0.1 * Math.sin(now / 600 + n) : ear.tone);
+      drift?.draw(now, dt, level, tone, !arrive);
       if (voice.current && level > slow + 0.08 && now - last > 1700) {
         last = now;
         ring = (ring + 1) % 3;
+        drift?.burst(12);
         waves.current[ring]?.animate(
           [
             { transform: "scale(0.6)", opacity: 0.12 + level * 0.3 },
@@ -1977,6 +2100,9 @@ function VideoPlayer() {
                 data-active={i === index}
                 data-playing={i === index && playing}
               >
+                <span className="zh-ring" aria-hidden="true">
+                  <i />
+                </span>
                 <div className="zh-frame">
                   <video
                     ref={(el) => {
@@ -2098,6 +2224,12 @@ function VideoPlayer() {
             ))}
           </div>
         </div>
+        <p className="zh-credit">
+          <BookOpen size={20} aria-hidden="true" />
+          <span>
+            <b>Taniqli qorilar tilovati.</b> Videolar ochiq manbalardan olingan, huquqlari o‘z egalariga tegishli.
+          </span>
+        </p>
       </section>
     </div>
   );
@@ -2766,6 +2898,25 @@ html:has(.zh-video[data-big="true"]) { overflow: hidden; }
 .zh .zh-video[data-big="true"] :is(.zh-remote, .zh-shut) { z-index: 6; transition: opacity 0.5s, transform 0.7s var(--ease), visibility 0s; }
 .zh .zh-video[data-big="true"][data-rest="true"] :is(.zh-remote, .zh-shut) { visibility: hidden; opacity: 0; transition: opacity 0.9s, transform 0.9s var(--ease), visibility 0s 0.9s; }
 .zh .zh-video[data-big="true"][data-rest="true"] .zh-remote { transform: translateY(26px); }
+/* Manba */
+.zh .zh-credit { display: flex; gap: 12px; align-items: flex-start; width: min(100% - var(--edge) * 2, 430px); margin: 20px auto 0; color: var(--mist); font-size: 0.95rem; line-height: 1.45; text-wrap: pretty; }
+.zh-credit svg { flex: none; margin-top: 1px; color: #ffdc9c; }
+.zh-credit b { color: var(--snow); font-weight: 600; }
+.zh-video[data-big="true"] .zh-credit { display: none; }
+/* Ijro etilayotgan video hoshiyasida oltin nur aylanadi */
+.zh-ring { position: absolute; inset: -3px; border-radius: 31px; overflow: hidden; opacity: 0; transition: opacity 0.9s; pointer-events: none; }
+.zh-slide[data-playing="true"] .zh-ring { opacity: 1; }
+.zh-ring i { position: absolute; top: 50%; left: 50%; width: max(160%, 92svh); aspect-ratio: 1; margin: calc(max(160%, 92svh) / -2) 0 0 calc(max(160%, 92svh) / -2); background: conic-gradient(rgb(255 220 156 / 0.18), transparent 12% 24%, rgb(255 196 104 / 0.85) 44%, #fff6dc 49%, rgb(255 220 156 / 0.18) 50%, transparent 62% 74%, rgb(255 196 104 / 0.85) 94%, #fff6dc 99%, rgb(255 220 156 / 0.18)); }
+.zh-slide[data-playing="true"] .zh-ring i { animation: zh-orbit 7s linear infinite; }
+@keyframes zh-orbit { to { transform: rotate(1turn); } }
+/* Kaptarlar va uchar yulduz */
+.zh-dove { position: absolute; top: calc(19% + var(--n) * 3.4%); left: -70px; width: calc(40px - var(--n) * 7px); opacity: 0.92; animation: zh-dove 30s linear calc(2.5s + var(--n) * 0.9s) infinite both; }
+.zh-dove svg { position: absolute; top: 0; left: 0; width: 100%; height: auto; }
+@keyframes zh-dove { 0% { transform: translate(0, 30px); } 14% { transform: translate(38vw, -12px); } 24% { transform: translate(68vw, 8px); } 38%, 100% { transform: translate(calc(100vw + 150px), -50px); } }
+.zh-wing { transform-origin: 50% 57%; animation: zh-flap 0.42s ease-in-out calc(var(--n) * -0.15s) infinite alternate; }
+@keyframes zh-flap { from { transform: scaleY(1); } to { transform: scaleY(-0.5); } }
+.zh-meteor { position: absolute; top: 5%; left: 78%; width: 130px; height: 2px; border-radius: 2px; background: linear-gradient(90deg, #fff, rgb(255 236 190 / 0.5) 30%, transparent); opacity: 0; animation: zh-meteor 13s ease-in 4s infinite; }
+@keyframes zh-meteor { 0% { opacity: 0; transform: rotate(-28deg) translateX(0); } 2% { opacity: 1; } 8%, 100% { opacity: 0; transform: rotate(-28deg) translateX(-460px); } }
 /* Ijro paytida video atrofidagi oltin nur sokin nafas oladi */
 .zh-slide::before { content: ""; position: absolute; inset: -40px; border-radius: 68px; background: radial-gradient(closest-side, rgb(255 205 124 / 0.75) 70%, transparent); opacity: 0; transition: opacity 1.2s; pointer-events: none; }
 .zh-slide[data-playing="true"]::before { opacity: 0.35; animation: zh-orom 7s ease-in-out infinite alternate; }

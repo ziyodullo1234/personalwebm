@@ -1458,12 +1458,22 @@ function Madrasa() {
 }
 
 const MEMORY = "zm-salovat";
+const PRAISE = ["Barakalla!", "Mashaalloh!", "Alloh qabul qilsin!", "Ofarin, davom eting!", "Qalbingiz nurga to‘lsin!"];
+const SPARKS = Array.from({ length: 14 }, (_, i) => i);
 
 function Salawat() {
   const [pick, setPick] = useState(0);
   const [count, setCount] = useState(0);
   const { arab, read, mean } = SALAWAT[pick];
   const lit = count ? ((count - 1) % BEADS) + 1 : 0;
+  const [said, setSaid] = useState(0); // shu safar aytilgani: maqtov shunga qarab chiqadi
+  const sparks = useRef<HTMLSpanElement>(null);
+  const whole = said > 0 && count % BEADS === 0;
+  const praise = whole
+    ? `Barakalla! ${count} ta bo‘ldi`
+    : said
+      ? PRAISE[Math.floor((said - 1) / 3) % PRAISE.length]
+      : "Salovat ayting va donani bosing";
 
   // Sanoq shu telefonda saqlanadi: qaytib kelganda davom etadi
   useEffect(() => {
@@ -1485,6 +1495,25 @@ function Salawat() {
 
   const next = () => {
     save(count + 1);
+    setSaid(said + 1);
+    const full = (count + 1) % BEADS === 0;
+    if (!calm()) {
+      // Yulduzchalar tasbih o‘rtasidan har tomonga sochiladi
+      [...(sparks.current?.children ?? [])].forEach((star, i) => {
+        const turn = ((i + Math.random() * 0.8) / SPARKS.length) * Math.PI * 2;
+        const far = (full ? 190 : 110) + Math.random() * 70;
+        const x = Math.cos(turn) * far;
+        const y = Math.sin(turn) * far;
+        star.animate(
+          [
+            { transform: "translate(0, 0) scale(0.2)", opacity: 0 },
+            { transform: `translate(${x * 0.55}px, ${y * 0.55}px) scale(1) rotate(50deg)`, opacity: 1, offset: 0.35 },
+            { transform: `translate(${x}px, ${y}px) scale(0) rotate(140deg)`, opacity: 0 },
+          ],
+          { duration: full ? 1700 : 950, easing: "cubic-bezier(0.15, 0.7, 0.4, 1)" },
+        );
+      });
+    }
     navigator.vibrate?.((count + 1) % BEADS ? 12 : [40, 60, 40]);
   };
 
@@ -1516,8 +1545,15 @@ function Salawat() {
           </div>
         </div>
 
-        <div className="zm-tasbih">
+        <div className="zm-tasbih" data-whole={whole}>
+          <p className="zm-praise" aria-live="polite">
+            <span key={praise} data-said={said > 0}>
+              {praise}
+            </span>
+          </p>
           <button type="button" onClick={next} aria-label={`Salovat aytdim. Jami ${count}`}>
+            <span className="zm-aura" style={{ opacity: 0.25 + (lit / BEADS) * 0.75 }} aria-hidden="true" />
+            {said > 0 && <span key={said} className="zm-ripple" aria-hidden="true" />}
             <span className="zm-beads" style={{ transform: `rotate(${(-count * 360) / BEADS}deg)` }}>
               <svg viewBox="0 0 300 300" aria-hidden="true">
                 <defs>
@@ -1543,13 +1579,27 @@ function Salawat() {
               <path fill="#e04a35" d="M9 27H21L25 62Q20 58 18 64Q15 58 12 64Q10 58 5 62Z" />
               <path fill="#ffcf78" d="M8 27h14v6H8Z" />
             </svg>
+            <span ref={sparks} className="zm-sparks" aria-hidden="true">
+              {SPARKS.map((n) => (
+                <svg key={n} viewBox="0 0 20 20">
+                  <path fill={n % 3 ? "#ffdc9c" : "#ffffff"} d="M10 0Q11 9 20 10Q11 11 10 20Q9 11 0 10Q9 9 10 0Z" />
+                </svg>
+              ))}
+            </span>
             <span className="zm-count">
               <b key={count}>{count}</b>
               <span>{count ? "marta aytdingiz" : "Bosib sanang"}</span>
             </span>
           </button>
           {count > 0 && (
-            <button type="button" className="zm-again" onClick={() => save(0)}>
+            <button
+              type="button"
+              className="zm-again"
+              onClick={() => {
+                save(0);
+                setSaid(0);
+              }}
+            >
               Qaytadan sanash
             </button>
           )}
@@ -3146,21 +3196,32 @@ html:has(.zh-lightbox[open]) { overflow: hidden; }
 .zm .zm-picks button { height: 46px; padding: 0 18px; border-radius: 23px; color: var(--snow); background: rgb(214 238 243 / 0.12); font-size: 1rem; font-weight: 500; transition: transform 0.45s var(--spring), background-color 0.25s, color 0.25s; }
 .zm .zm-picks button:active { transform: scale(0.95); }
 .zm .zm-picks [aria-pressed="true"] { color: var(--ground); background: #ffdc9c; font-weight: 600; }
-.zm-verse { margin-top: 30px; animation: zm-verse 0.7s var(--ease); }
+/* Salovat mehrob ichida turadi */
+.zm-verse { position: relative; margin-top: 30px; padding: clamp(50px, 14vw, 74px) clamp(14px, 4vw, 34px) 30px; border: 1.5px solid rgb(255 220 156 / 0.5); border-radius: 50% 50% 30px 30px / clamp(70px, 20vw, 120px) clamp(70px, 20vw, 120px) 30px 30px; background: radial-gradient(90% 60% at 50% 0, rgb(255 214 140 / 0.24), transparent), rgb(5 32 42 / 0.5); box-shadow: 0 0 0 7px rgb(255 220 156 / 0.07), 0 24px 44px -20px rgb(0 10 16 / 0.7); animation: zm-verse 0.7s var(--ease); }
 @keyframes zm-verse { from { opacity: 0; transform: translateY(18px); } }
 .zm .zm-arab { color: #ffe3ae; font-family: "Amiri", "Noto Naskh Arabic", "Geeza Pro", "Traditional Arabic", serif; font-size: clamp(2.1rem, 9.4vw, 3.5rem); line-height: 1.85; text-align: center; text-wrap: balance; }
 .zm-verse[data-long="true"] .zm-arab { font-size: clamp(1.6rem, 6.9vw, 2.3rem); line-height: 2; }
 .zm .zm-read { margin-top: 16px; font-size: 1.16rem; font-weight: 600; line-height: 1.45; text-align: center; text-wrap: balance; }
 .zm .zm-mean { margin-top: 8px; color: var(--mist); text-align: center; text-wrap: balance; }
 .zm-tasbih { display: grid; justify-items: center; align-content: start; }
-.zm .zm-tasbih > button:first-child { position: relative; width: min(82vw, 350px); aspect-ratio: 1; border-radius: 50%; transition: transform 0.45s var(--spring); }
-.zm .zm-tasbih > button:first-child:active { transform: scale(0.97); transition-duration: 0.08s; }
+.zm .zm-tasbih > button:first-of-type { position: relative; width: min(82vw, 350px); aspect-ratio: 1; border-radius: 50%; transition: transform 0.45s var(--spring); }
+.zm .zm-tasbih > button:first-of-type:active { transform: scale(0.97); transition-duration: 0.08s; }
 .zm-beads { position: absolute; inset: 0; transition: transform 0.5s var(--spring); }
 .zm-beads svg { display: block; width: 100%; height: 100%; filter: drop-shadow(0 8px 8px rgb(0 14 20 / 0.45)); }
 .zm-imam { position: absolute; top: 9%; left: 50%; width: 9%; margin-left: -4.5%; }
 .zm-count { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; padding-top: 12%; color: var(--mist); font-size: 1rem; line-height: 1.3; }
 .zm-count b { color: var(--snow); font-size: clamp(3.6rem, 19vw, 5.4rem); font-weight: 800; line-height: 1.05; letter-spacing: -0.06em; font-variant-numeric: tabular-nums; animation: zm-tick 0.4s var(--spring); }
 @keyframes zm-tick { from { transform: scale(0.8); } }
+.zm .zm-praise { display: grid; place-items: center; min-height: 62px; margin-bottom: 8px; text-align: center; }
+.zm-praise span { color: var(--mist); font-size: 1rem; }
+.zm-praise [data-said="true"] { color: #ffdc9c; font-family: "Unbounded", sans-serif; font-size: clamp(1.15rem, 5.4vw, 1.5rem); font-weight: 700; line-height: 1.25; letter-spacing: -0.03em; text-shadow: 0 0 26px rgb(255 205 120 / 0.55); animation: zm-praise 0.65s var(--spring); }
+@keyframes zm-praise { from { opacity: 0; transform: translateY(26px) scale(0.6); } }
+.zm-tasbih[data-whole="true"] .zm-beads { filter: drop-shadow(0 0 16px rgb(255 210 130 / 0.75)); }
+.zm-aura { position: absolute; inset: -6%; border-radius: 50%; background: radial-gradient(closest-side, rgb(255 214 140 / 0.42), rgb(255 200 116 / 0.16) 60%, transparent); transition: opacity 0.8s; }
+.zm-ripple { position: absolute; inset: 8%; border: 2px solid #ffdc9c; border-radius: 50%; opacity: 0; animation: zm-ripple 1.1s cubic-bezier(0.2, 0.6, 0.4, 1); }
+@keyframes zm-ripple { from { opacity: 0.8; transform: scale(0.4); } to { opacity: 0; transform: scale(1.3); } }
+.zm-sparks { position: absolute; inset: 0; pointer-events: none; }
+.zm-sparks svg { position: absolute; top: 50%; left: 50%; width: 20px; height: 20px; margin: -10px; opacity: 0; }
 .zm .zm-again { height: 46px; margin-top: 4px; padding: 0 20px; color: var(--mist); font-size: 1rem; text-decoration: underline; text-underline-offset: 5px; }
 .zm .zh-ground { z-index: 7; }
 .zm-madrasa { overflow: visible; position: relative; display: block; width: calc(100% + var(--edge) * 2); height: clamp(250px, 66vw, 400px); margin: 10px calc(var(--edge) * -1) -1px; }
