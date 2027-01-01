@@ -19,10 +19,10 @@ const SKILLS = [
   { name: "Python", note: "Dasturlash tili", icon: SiPython, color: "#3f86c4" },
   { name: "Django", note: "Sayt serveri", icon: SiDjango, color: "#1f8a62" },
   { name: "React", note: "Sayt interfeysi", icon: SiReact, color: "#2fa3bf" },
-  { name: "Go", note: "Sayt serveri", icon: SiGo, color: "#0a93ad" },
   { name: "Java", note: "Dasturlash tili", icon: FaJava, color: "#e2553a" },
   { name: "Flutter", note: "Mobil ilovalar", icon: SiFlutter, color: "#4a78e0" },
   { name: "HTML", note: "Sahifa tuzilishi", icon: SiHtml5, color: "#ee7a34" },
+  { name: "Go", note: "Sayt serveri", icon: SiGo, color: "#0a93ad" },
 ];
 
 const cssVars = (vars: Record<`--${string}`, string | number>) => vars as CSSProperties;
@@ -191,7 +191,7 @@ function drawHeap(heap: Heap, snap = false) {
 
   // Ikki qatlam: pastda soya, ustida oq qor
   for (const shade of [true, false]) {
-    ctx.fillStyle = shade ? "#b9d6de" : "#f6fcfd";
+    ctx.fillStyle = shade ? "#aeb9e9" : "#f6fcfd";
     ctx.beginPath();
     let start = -1;
     for (let i = 0; i <= now.length; i++) {
@@ -589,108 +589,118 @@ const frontGround = rolling(372, 8, 4.1);
 const RANGES = [
   { name: "zh-mid", fill: "url(#zh-g-mid)", d: hill(midGround) + forest(3, 46, 46, midGround) },
   { name: "zh-near", fill: "url(#zh-g-near)", d: hill(nearGround) + forest(8, 30, 76, nearGround) },
-  { name: "zh-front", fill: "#0a2630", d: hill(frontGround) + forest(14, 13, 128, frontGround) },
+  { name: "zh-front", fill: "#06186c", d: hill(frontGround) + forest(14, 13, 128, frontGround) },
 ];
 
-const STARS = Array.from({ length: 34 }, (_, i) => [noise(i + 1) * 400, noise(i + 60) * 260, 0.5 + noise(i + 9) * 0.9]);
+/* ==================== QOR KRISTALLI ==================== */
+/* Haqiqiy qor parchasidek olti qirrali: bitta shox chiziladi, qolgani uning aksi.
+   Har bir urug‘ (seed) boshqa parcha beradi. */
+type Twig = [x1: number, y1: number, x2: number, y2: number, from: number, to: number, thick: number];
+const TURNS = Array.from({ length: 12 }, (_, i) => {
+  const a = (Math.floor(i / 2) * Math.PI) / 3;
+  return [Math.cos(a), Math.sin(a), i % 2 ? -1 : 1];
+});
+const COS = 0.5; // shoxlar doim 60° burchak ostida
+const SIN = Math.sqrt(3) / 2;
 
-/* Shimol yog‘dusi: to‘lqin bo‘ylab osilgan nurlar pardasi. Bir marta chiziladi, keyin faqat siljiydi */
-const curtain = (seed: number) =>
-  Array.from({ length: 64 }, (_, i) => {
-    const foot = 168 + 30 * Math.sin(i / 7 + seed) + 13 * Math.sin(i / 2.9 + seed * 2);
-    const tall = 74 + 82 * noise(seed * 7 + i * 0.37);
-    return [i * 16 - 12, foot - tall, 24, tall, 0.35 + noise(seed * 3 + i) * 0.65].map((n) => Number(n.toFixed(2)));
-  });
-const CURTAINS = [curtain(1.1), curtain(4.3)];
-
-function Aurora() {
-  return (
-    <>
-      {CURTAINS.map((rays, n) => (
-        <span key={n} className="zh-aurora">
-          <svg viewBox="0 0 1000 220" preserveAspectRatio="none">
-            <defs>
-              <linearGradient id={`zh-g-ray${n}`} x1="0" y1="0" x2="0" y2="1">
-                <stop stopColor={n ? "#7a8cff" : "#6fb4ff"} stopOpacity="0" />
-                <stop offset=".55" stopColor={n ? "#63c8f2" : "#4fe0c0"} stopOpacity=".42" />
-                <stop offset=".9" stopColor={n ? "#a5f0ff" : "#a8ffdc"} stopOpacity=".9" />
-                <stop offset="1" stopColor="#a8ffdc" stopOpacity="0" />
-              </linearGradient>
-            </defs>
-            {rays.map(([x, y, w, h, o]) => (
-              <rect key={x} x={x} y={y} width={w} height={h} opacity={o} fill={`url(#zh-g-ray${n})`} />
-            ))}
-          </svg>
-        </span>
-      ))}
-    </>
-  );
+function crystal(seed: number): Twig[] {
+  let n = seed * 7919 + 13;
+  const any = (low: number, high: number) => {
+    n = (n * 16807) % 2147483647;
+    return low + ((n % 10007) / 10007) * (high - low);
+  };
+  any(0, 1);
+  const twigs: Twig[] = [[0, 0, 1, 0, 0, 0.8, 1]];
+  const count = Math.round(any(6, 9));
+  const belly = any(0.3, 0.75); // qayeri eng keng
+  for (let i = 0; i < count; i++) {
+    const p = 0.16 + (0.76 * (i + any(0, 0.5))) / count;
+    const wide = Math.max(0.05, (0.4 - Math.abs(p - belly) * 0.55) * any(0.55, 1));
+    const long = Math.min(wide, p * 0.56, (1.02 - p) * 1.1);
+    const at = p * 0.78;
+    twigs.push([p, 0, p + long * COS, long * SIN, at, at + 0.2, 0.7]);
+    for (let k = 1; k <= 3; k++) {
+      const q = (k / 4) * long;
+      const twig = (long - q) * any(0.3, 0.62);
+      if (twig < 0.022) continue;
+      const x = p + q * COS;
+      const y = q * SIN;
+      twigs.push([x, y, x + twig, y, at + 0.1, at + 0.24, 0.4]);
+      twigs.push([x, y, x - twig * COS, y + twig * SIN, at + 0.12, at + 0.26, 0.4]);
+    }
+  }
+  // O‘rtadagi olti burchakli plastinkalar
+  for (const r of [any(0.07, 0.12), any(0.17, 0.25)]) twigs.push([r, 0, r * 0.75, (r * SIN) / 2, r, r + 0.18, 0.7]);
+  return twigs;
 }
 
-function Scenery() {
-  return (
-    <div className="zh-scene" aria-hidden="true">
-      <svg className="zh-stars" viewBox="0 0 400 300" preserveAspectRatio="xMidYMin slice">
-        {STARS.map(([x, y, r], i) => (
-          <circle key={i} cx={x} cy={y} r={r} fill="#fff" opacity={0.25 + (i % 5) * 0.13} />
-        ))}
-      </svg>
-      <Aurora />
-      <div className="zh-layer zh-far">
-        <svg viewBox="0 0 1440 400" preserveAspectRatio="xMidYMax slice">
-          <defs>
-            <linearGradient id="zh-g-lit" x1="0" y1="40" x2="0" y2="400" gradientUnits="userSpaceOnUse">
-              <stop stopColor="#fdf3ea" />
-              <stop offset=".3" stopColor="#bcd8dc" />
-              <stop offset=".75" stopColor="#6fa5ae" />
-            </linearGradient>
-            <linearGradient id="zh-g-dim" x1="0" y1="40" x2="0" y2="400" gradientUnits="userSpaceOnUse">
-              <stop stopColor="#8fb4c1" />
-              <stop offset=".4" stopColor="#5a8f9d" />
-              <stop offset=".8" stopColor="#5f98a2" />
-            </linearGradient>
-            <linearGradient id="zh-g-mid" x1="0" y1="200" x2="0" y2="400" gradientUnits="userSpaceOnUse">
-              <stop stopColor="#4a8791" />
-              <stop offset="1" stopColor="#2a616d" />
-            </linearGradient>
-            <linearGradient id="zh-g-near" x1="0" y1="240" x2="0" y2="400" gradientUnits="userSpaceOnUse">
-              <stop stopColor="#235562" />
-              <stop offset="1" stopColor="#123c48" />
-            </linearGradient>
-          </defs>
-          {FAR_PEAKS.map((p) => (
-            <g key={p.body}>
-              <path d={p.body} fill="url(#zh-g-lit)" />
-              <path d={p.shade} fill="url(#zh-g-dim)" />
-            </g>
-          ))}
-        </svg>
-      </div>
-      <span className="zh-mist" />
-      {RANGES.map((r) => (
-        <div key={r.name} className={`zh-layer ${r.name}`}>
-          <svg viewBox="0 0 1440 400" preserveAspectRatio="xMidYMax slice">
-            <path d={r.d} fill={r.fill} />
-          </svg>
-        </div>
-      ))}
-    </div>
-  );
+/* Bir xil qalinlikdagi chiziqlar bitta yo‘lda chiziladi, shuning uchun o‘sish ham silliq */
+function etch(ctx: CanvasRenderingContext2D, size: number, twigs: Twig[], t: number, fine = 1) {
+  const mid = size / 2;
+  const r = mid * 0.97;
+  ctx.clearRect(0, 0, size, size);
+  ctx.lineCap = "round";
+  for (const thick of [1, 0.7, 0.4]) {
+    ctx.beginPath();
+    for (const [x1, y1, x2, y2, from, to, w] of twigs) {
+      if (w !== thick || t <= from) continue;
+      const k = 1 - (1 - Math.min(1, (t - from) / (to - from))) ** 3;
+      const ex = x1 + (x2 - x1) * k;
+      const ey = y1 + (y2 - y1) * k;
+      for (const [c, s, m] of TURNS) {
+        ctx.moveTo(mid + (x1 * c - y1 * m * s) * r, mid + (x1 * s + y1 * m * c) * r);
+        ctx.lineTo(mid + (ex * c - ey * m * s) * r, mid + (ex * s + ey * m * c) * r);
+      }
+    }
+    ctx.strokeStyle = `rgb(207 213 254 / ${0.16 + thick * 0.1})`;
+    ctx.lineWidth = size * 0.0125 * thick * fine;
+    ctx.stroke();
+    ctx.strokeStyle = `rgb(246 250 255 / ${0.55 + thick * 0.4})`;
+    ctx.lineWidth = Math.max(1, size * 0.0036 * thick * fine);
+    ctx.stroke();
+  }
 }
 
-function Bird({ className }: { className?: string }) {
-  return (
-    <svg className={className} viewBox="0 0 64 60" aria-hidden="true">
-      <path fill="#5f8c98" d="M44 34L63 47L58 50L38 44Z" />
-      <path stroke="#5f8c98" strokeWidth="2.4" strokeLinecap="round" d="M27 48V57M34 48V57" />
-      <ellipse cx="31" cy="33" rx="18" ry="17" fill="#ff6b4a" />
-      <path fill="#c3dadd" d="M30 20C44 17 52 28 50 40C44 46 34 40 32 32C31 27 28 24 30 20Z" />
-      <path fill="#5f8c98" d="M38 36C46 34 50 38 51 43C45 46 39 43 38 36Z" />
-      <path fill="#5f8c98" d="M13 24C12 12 20 6 28 7C36 8 39 15 36 21C30 18 20 19 17 27Z" />
-      <path fill="#5f8c98" d="M15 17L6 22L15 25Z" />
-      <circle cx="21" cy="16" r="1.8" fill="#f4fbfb" />
-    </svg>
-  );
+/* Ekranga kirganda markazidan o‘sib chiqadi, keyin tayyor rasm bo‘lib turadi */
+function Crystal({ seed, className, time = 2600 }: { seed: number; className: string; time?: number }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+
+  useEffect(() => {
+    const cv = ref.current;
+    const ctx = cv?.getContext("2d");
+    if (!cv || !ctx) return;
+    const twigs = crystal(seed);
+    let raf = 0;
+    let t = 0;
+    const fit = () => {
+      const size = Math.round(Math.min(cv.clientWidth * Math.min(window.devicePixelRatio, 2), 1000));
+      if (!size || cv.width === size) return;
+      cv.width = cv.height = size;
+      etch(ctx, size, twigs, t);
+    };
+    fit();
+    const ro = new ResizeObserver(fit);
+    ro.observe(cv);
+    const io = new IntersectionObserver(([entry]) => {
+      if (!entry.isIntersecting) return;
+      io.disconnect();
+      const start = performance.now();
+      const step = (now: number) => {
+        t = calm() ? 1.3 : Math.max(0, (now - start) / time) * 1.3;
+        etch(ctx, cv.width, twigs, t);
+        if (t < 1.3) raf = requestAnimationFrame(step);
+      };
+      raf = requestAnimationFrame(step);
+    });
+    io.observe(cv);
+    return () => {
+      cancelAnimationFrame(raf);
+      ro.disconnect();
+      io.disconnect();
+    };
+  }, [seed, time]);
+
+  return <canvas ref={ref} className={className} aria-hidden="true" />;
 }
 
 /* ==================== YOSH ==================== */
@@ -747,7 +757,8 @@ function Digit({ value }: { value: string }) {
   );
 }
 
-function Age() {
+/* Yosh kristall markazida; olti burchak hoshiyasi tug‘ilgan kungacha to‘lib boradi */
+function Core() {
   const [now, setNow] = useState(life);
 
   useEffect(() => {
@@ -763,17 +774,37 @@ function Age() {
 
   return (
     <div className="zm-age" role="timer" aria-label="Hozirgi yoshim">
-      <p className="zm-years">
-        <span key={now.years} className="zh-ice">
-          {now.years}
-          <SnowCap text rate={1.6} fill={0.25} />
+      <div className="zm-core">
+        <span className="zh-halo-ring" />
+        <div className="zh-sixfold zm-core-sky">
+          <Crystal seed={41} className="zh-crystal" />
+        </div>
+        <div className="zm-core-in">
+          <span className="zh-facet" />
+          <svg viewBox="0 0 200 173.200" aria-hidden="true">
+            <path d="M53 5H147L194 86.600L147 168.200H53L6 86.600Z" />
+            <path
+              className="zm-core-year"
+              pathLength={1}
+              style={cssVars({ "--share": now.party ? 1 : now.share })}
+              d="M53 5H147L194 86.600L147 168.200H53L6 86.600Z"
+            />
+          </svg>
+          <p className="zm-years">
+            <span key={now.years} className="zh-ice">
+              {now.years}
+              <SnowCap text rate={1.6} fill={0.25} />
+            </span>
+            <span>yosh</span>
+          </p>
+        </div>
+        <span className="zh-ledge">
+          <SnowCap max={12} />
         </span>
-        <span>yosh</span>
-      </p>
+      </div>
       <ul>
         {now.units.map((u) => (
           <li key={u.name}>
-            <SnowCap max={10} />
             <span className="zm-roll">
               {[...String(u.value).padStart(2, "0")].map((d, i) => (
                 <Digit key={i} value={d} />
@@ -783,97 +814,12 @@ function Age() {
           </li>
         ))}
       </ul>
-    </div>
-  );
-}
-
-/* ==================== TUG‘ILGAN KUNGACHA YO‘L ==================== */
-/* Tog‘ etagi — o‘tgan tug‘ilgan kun, bayroq — keyingisi. Qush yilning qancha qismi o‘tganini ko‘rsatadi */
-const pathAt = (t: number) => [13 + t * 68, 80 - t * 63 + Math.sin(t * Math.PI) * 5];
-const trail = (from: number, to: number) =>
-  `M${Array.from({ length: 31 }, (_, i) => {
-    const [x, y] = pathAt(from + ((to - from) * i) / 30);
-    return `${(x * 4).toFixed(1)} ${(y * 2).toFixed(1)}`;
-  }).join("L")}`;
-
-const CLIMB_PINES = [
-  [-52, 206, 44],
-  [-18, 194, 58],
-  [14, 184, 36],
-  [404, 134, 34],
-  [432, 146, 48],
-  [470, 172, 60],
-  [508, 196, 44],
-  [118, 158, 26],
-  [246, 128, 24],
-]
-  .map(([x, y, h]) => pine(x, y, h))
-  .join("");
-
-function Climb() {
-  const [now, setNow] = useState(life);
-  const bird = useRef<HTMLDivElement>(null);
-  const { share, left, party } = now;
-  const goal = party ? 1 : share;
-  const [x, y] = pathAt(goal);
-
-  useEffect(() => {
-    const id = window.setInterval(() => setNow(life()), 60_000);
-    return () => window.clearInterval(id);
-  }, []);
-
-  // Qush etakdan bugungi kungacha uchib chiqadi
-  useEffect(() => {
-    if (calm()) return;
-    const run = bird.current?.animate(
-      Array.from({ length: 33 }, (_, i) => {
-        const [bx, by] = pathAt((goal * i) / 32);
-        return { transform: `translate(${bx}%, ${by - Math.abs(Math.sin((i / 32) * Math.PI * 4)) * 9}%)` };
-      }),
-      { duration: 2600, delay: 900, easing: "cubic-bezier(0.45, 0, 0.2, 1)", fill: "backwards" },
-    );
-    return () => run?.cancel();
-  }, [goal]);
-
-  return (
-    <div className="zm-climb">
-      <svg viewBox="0 0 400 200" aria-hidden="true">
-        <defs>
-          <linearGradient id="zm-g-lit" x1="0" y1="30" x2="0" y2="205" gradientUnits="userSpaceOnUse">
-            <stop stopColor="#fffaf4" />
-            <stop offset=".28" stopColor="#c2dce1" />
-            <stop offset=".62" stopColor="#3f7f8d" />
-            <stop offset="1" stopColor="#0a2630" />
-          </linearGradient>
-          <linearGradient id="zm-g-dim" x1="0" y1="30" x2="0" y2="205" gradientUnits="userSpaceOnUse">
-            <stop stopColor="#8db3c0" />
-            <stop offset=".4" stopColor="#3c7685" />
-            <stop offset="1" stopColor="#0a2630" />
-          </linearGradient>
-        </defs>
-        <path
-          fill="url(#zm-g-lit)"
-          d="M-900 400L-420 262L-120 214L-40 196L20 172L52 158L92 142L128 118L186 101L226 78L262 52L312 30L336 58L366 74L398 112L450 140L520 190L700 240L1300 400Z"
-        />
-        <path
-          fill="url(#zm-g-dim)"
-          d="M312 30L336 58L366 74L398 112L450 140L520 190L700 240L1300 400H372L346 236L356 196L330 168L340 132L318 106L326 72Z"
-        />
-        <path fill="#071d26" d={CLIMB_PINES} />
-        <path d={trail(goal, 1)} className="zm-trail" />
-        <path d={trail(0, goal)} className="zm-trail zm-trail-done" />
-        <path d="M326 34V-2" stroke="#f4fbfb" strokeWidth="2.5" strokeLinecap="round" />
-        <path className="zm-flag" fill="#ff6b4a" d="M327 -2L352 6L327 14Z" />
-      </svg>
-      <div ref={bird} className="zm-flight" style={{ transform: `translate(${x}%, ${y}%)` }}>
-        <Bird className="zm-bird" />
-      </div>
       <p className="zm-left">
-        {party ? (
+        {now.party ? (
           <b>Bugun tug‘ilgan kunim!</b>
         ) : (
           <>
-            <b>{left} kun</b> qoldi tug‘ilgan kunimgacha
+            <b>{now.left} kun</b> qoldi tug‘ilgan kunimgacha
           </>
         )}
       </p>
@@ -881,7 +827,6 @@ function Climb() {
   );
 }
 
-/* ==================== DASTURLASH TILLARI (girlyanda) ==================== */
 /* Bo‘lim ekranga birinchi marta kirganda true bo‘ladi */
 function useSeen<T extends HTMLElement>() {
   const ref = useRef<T>(null);
@@ -901,42 +846,79 @@ function useSeen<T extends HTMLElement>() {
   return [ref, seen] as const;
 }
 
-function Garland() {
+/* ==================== DASTURLASH TILLARI (olti burchakli gul) ==================== */
+/* Ustun va qator: o‘rtada bitta, atrofida oltita */
+const PETALS = [
+  [0.75, 0],
+  [1.5, 0.433],
+  [0.75, 0.866],
+  [1.5, 1.299],
+  [0.75, 1.732],
+  [0, 1.299],
+  [0, 0.433],
+];
+
+function Flower() {
   const [list, seen] = useSeen<HTMLUListElement>();
 
-  // Sharga tegilsa, u tebranib ketadi va sekin tinchlanadi
-  const push = (e: ReactPointerEvent<HTMLLIElement>) => {
-    const toy = e.currentTarget.querySelector<HTMLElement>(".zm-toy");
-    if (!toy || calm()) return;
-    const box = e.currentTarget.getBoundingClientRect();
-    const side = e.clientX < box.left + box.width / 2 ? -1 : 1;
-    toy.animate(
-      Array.from({ length: 25 }, (_, i) => {
-        const t = i / 24;
-        return { transform: `rotate(${(side * 24 * Math.sin(t * Math.PI * 7) * (1 - t) ** 1.6).toFixed(2)}deg)` };
-      }),
-      { duration: 2600 },
-    );
+  // Bittasi bosilsa, to‘lqin qo‘shnilariga tarqaladi
+  const ripple = (from: number) => {
+    if (calm()) return;
+    [...(list.current?.children ?? [])].forEach((el, i) => {
+      const far = Math.hypot(PETALS[i][0] - PETALS[from][0], PETALS[i][1] - PETALS[from][1]);
+      el.firstElementChild?.animate(
+        [
+          { transform: "none" },
+          { transform: `scale(${0.8 + far * 0.06})`, offset: 0.25 },
+          { transform: `scale(${1.1 - far * 0.03}) rotate(${i === from ? 60 : 0}deg)`, offset: 0.6 },
+          { transform: `rotate(${i === from ? 60 : 0}deg)` },
+        ],
+        { duration: 900, delay: far * 170, easing: "cubic-bezier(0.34, 1.2, 0.64, 1)" },
+      );
+    });
   };
 
   return (
-    <ul ref={list} className="zm-garland" data-seen={seen}>
+    <ul ref={list} className="zm-flower" data-seen={seen}>
       {SKILLS.map((s, i) => (
-        <li key={s.name} style={cssVars({ "--tone": s.color, "--n": i })} onPointerDown={push}>
-          <svg className="zm-wire" viewBox="0 0 100 24" preserveAspectRatio="none" aria-hidden="true">
-            <path d="M0 2Q50 40 100 2" />
-          </svg>
-          <div className="zm-toy">
-            <span className="zm-ball">
-              <SnowCap max={13} />
-              <s.icon size={44} aria-hidden="true" />
-            </span>
-          </div>
+        <li
+          key={s.name}
+          style={cssVars({ "--tone": s.color, "--n": i, "--x": PETALS[i][0], "--y": PETALS[i][1] })}
+          onPointerDown={() => ripple(i)}
+        >
+          <span className="zm-petal" />
+          <s.icon size={34} aria-hidden="true" />
           <b>{s.name}</b>
           <span>{s.note}</span>
+          <span className="zh-ledge">
+            <SnowCap max={9} />
+          </span>
         </li>
       ))}
     </ul>
+  );
+}
+
+/* ==================== O‘Z QOR PARCHANGIZ ==================== */
+/* Har bosishda yangi parcha o‘sadi, eskisi aylanib pastga tushib ketadi */
+function Sprout() {
+  const [seeds, setSeeds] = useState<number[]>(() => [Math.floor(Math.random() * 9000) + 1]);
+  const again = () => setSeeds((old) => [old[old.length - 1], Math.floor(Math.random() * 1e6) + 1]);
+
+  return (
+    <section className="zm-sprout">
+      <div>
+        <h2>Bir xil qor parchasi bo‘lmaydi</h2>
+        <p>Kristallni bosing. Har safar hali hech kim ko‘rmagan yangi parcha o‘sib chiqadi.</p>
+      </div>
+      <button type="button" aria-label="Yangi qor parchasi o‘stirish" onClick={again}>
+        {seeds.map((seed, i) => (
+          <span key={seed} className="zm-sprout-one" data-old={i < seeds.length - 1}>
+            <Crystal seed={seed} className="zh-crystal" time={2200} />
+          </span>
+        ))}
+      </button>
+    </section>
   );
 }
 
@@ -953,18 +935,6 @@ const SCRIBBLE = [
   "M238 14Q235 46 236 73",
   "M236 97V98",
 ];
-const WALL_LIGHTS = [
-  [70, 52],
-  [104, 66],
-  [140, 72],
-  [176, 66],
-  [210, 52],
-  [244, 66],
-  [280, 72],
-  [316, 66],
-  [350, 52],
-];
-
 /* Oyna ortidagi issiq xona */
 function Room() {
   return (
@@ -983,10 +953,6 @@ function Room() {
       <path fill="#7c3a26" d="M-100 212H500V300H-100Z" />
       <path fill="#96492e" d="M-100 212H500V218H-100Z" />
       <circle cx="206" cy="160" r="150" fill="url(#zm-g-fire)" />
-      <path fill="none" stroke="#7c3a26" strokeWidth="2" d="M70 48Q140 92 210 48Q280 92 350 48" />
-      {WALL_LIGHTS.map(([x, y], i) => (
-        <circle key={x} cx={x} cy={y} r="5.500" fill={["#ffe9a8", "#9fe6f5", "#ff6b4a"][i % 3]} />
-      ))}
       <path fill="#8b3f2c" d="M134 112H278V214H134Z" />
       <path
         fill="#6e2f22"
@@ -1003,31 +969,14 @@ function Room() {
         d="M192 210Q186 196 197 188Q200 194 203 192Q203 180 210 174Q210 186 217 191Q223 200 219 210Z"
       />
       <path stroke="#7a4a2c" strokeWidth="8" strokeLinecap="round" d="M176 211L234 205M180 205L232 212" />
-      <path fill="#e04a35" d="M148 114h17v22q9 2 9 9t-9 7h-9q-8 0-8-9ZM244 114h17v22q9 2 9 9t-9 7h-9q-8 0-8-9Z" />
-      <path fill="#fbfdfd" d="M146 112h21v8h-21ZM242 112h21v8h-21Z" />
-      <path fill="#1c8f6b" d="M138 72h13v28h-13Z" />
-      <path fill="#2a7482" d="M152 67h11v33h-11Z" />
+      <path fill="#083dc2" d="M138 72h13v28h-13Z" />
+      <path fill="#1a38b1" d="M152 67h11v33h-11Z" />
       <path fill="#ffd0a6" d="M164 75h12v25h-12Z" />
       <path fill="#fbfdfd" d="M238 84h22v10q0 6-6 6h-10q-6 0-6-6Z" />
       <path fill="none" stroke="#fbfdfd" strokeWidth="3" d="M260 87q8 0 7 5t-8 5" />
-      <path d={pine(64, 214, 142)} fill="#176a58" transform="translate(-26 0) scale(1.4 1)" />
-      {[
-        [62, 108, 0],
-        [52, 130, 1],
-        [76, 136, 2],
-        [44, 158, 2],
-        [66, 160, 0],
-        [88, 168, 1],
-        [34, 186, 1],
-        [58, 188, 2],
-        [84, 192, 0],
-      ].map(([x, y, c]) => (
-        <circle key={y} cx={x} cy={y} r="4.500" fill={["#ffd76a", "#ff7a5c", "#9fe6f5"][c]} />
-      ))}
-      <path fill="#ffe9a8" d="M64 62L68 73L79 76L68 79L64 90L60 79L49 76L60 73Z" />
-      <path fill="#2a7482" d="M312 214V168Q312 138 340 138T372 168V214Z" />
-      <path fill="#1e5d6a" d="M296 184Q296 172 308 172T320 184V204H364V184Q364 172 376 172T388 184V222H296Z" />
-      <path fill="#3d93a2" d="M318 190H366V206H318Z" />
+      <path fill="#1a38b1" d="M312 214V168Q312 138 340 138T372 168V214Z" />
+      <path fill="#122d9d" d="M296 184Q296 172 308 172T320 184V204H364V184Q364 172 376 172T388 184V222H296Z" />
+      <path fill="#2748cc" d="M318 190H366V206H318Z" />
       <path fill="#4b2317" d="M302 222h8v12h-8ZM374 222h8v12h-8Z" />
       <path fill="#fff1e2" d="M110 228Q206 212 300 228Q206 246 110 228Z" />
       <path
@@ -1085,9 +1034,9 @@ function FrostWindow() {
       cv.height = Math.round(h * k);
       ctx.scale(k, k);
       const veil = ctx.createRadialGradient(w / 2, h * 0.56, h * 0.1, w / 2, h / 2, Math.max(w, h) * 0.66);
-      veil.addColorStop(0, "rgb(120 172 188 / 0.93)");
-      veil.addColorStop(0.6, "rgb(158 203 216 / 0.96)");
-      veil.addColorStop(1, "rgb(222 241 246 / 0.99)");
+      veil.addColorStop(0, "rgb(99 120 210 / 0.93)");
+      veil.addColorStop(0.6, "rgb(143 159 231 / 0.96)");
+      veil.addColorStop(1, "rgb(218 224 250 / 0.99)");
       ctx.fillStyle = veil;
       ctx.fillRect(0, 0, w, h);
       ctx.lineCap = "round";
@@ -1301,31 +1250,31 @@ function Village() {
         <svg viewBox="0 0 1440 420" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
           <defs>
             <linearGradient id="zm-g-valley" x1="0" y1="200" x2="0" y2="330" gradientUnits="userSpaceOnUse">
-              <stop stopColor="#8fbecb" />
-              <stop offset="1" stopColor="#3d7787" />
+              <stop stopColor="#7d8fdd" />
+              <stop offset="1" stopColor="#2d46b1" />
             </linearGradient>
             <linearGradient id="zm-g-meadow" x1="0" y1="282" x2="0" y2="420" gradientUnits="userSpaceOnUse">
-              <stop stopColor="#d9edf2" />
-              <stop offset=".34" stopColor="#8dbac7" />
-              <stop offset="1" stopColor="#0a2630" />
+              <stop stopColor="#d4dbf7" />
+              <stop offset=".34" stopColor="#7b8dd9" />
+              <stop offset="1" stopColor="#06186c" />
             </linearGradient>
             <radialGradient id="zm-g-hearth">
               <stop stopColor="#ffcf8a" stopOpacity=".62" />
               <stop offset="1" stopColor="#ffcf8a" stopOpacity="0" />
             </radialGradient>
           </defs>
-          <path d={VALLEY_PINES} fill="#0f3a47" />
+          <path d={VALLEY_PINES} fill="#071e81" />
           <path d={hill(valley)} fill="url(#zm-g-valley)" />
           {HOUSES.map((h) => (
             <g key={h.wall}>
               <circle cx={h.smoke[0]} cy={h.smoke[1] + 66} r="74" fill="url(#zm-g-hearth)" />
-              <path d={h.chimney} fill="#0c2c37" />
-              <path d={h.wall} fill="#123f4c" />
+              <path d={h.chimney} fill="#071a72" />
+              <path d={h.wall} fill="#0a2184" />
               <path d={h.roof} fill="#f4fbfb" />
               <path d={h.lights} fill="#ffd98f" />
             </g>
           ))}
-          <path d={MEADOW_PINES} fill="#0a2c37" />
+          <path d={MEADOW_PINES} fill="#031874" />
           <path d={`${hill(meadow).slice(0, -5)}V421H0Z`} fill="url(#zm-g-meadow)" />
         </svg>
         {SMOKE.map((d) => (
@@ -1336,7 +1285,7 @@ function Village() {
             preserveAspectRatio="xMidYMax slice"
             aria-hidden="true"
           >
-            <path d={d} fill="#d6eef3" />
+            <path d={d} fill="#d1d9f8" />
           </svg>
         ))}
         <div className="zm-board">
@@ -1395,9 +1344,9 @@ function Madrasa() {
     <svg className="zm-madrasa" viewBox="0 0 1440 340" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
       <defs>
         <linearGradient id="zm-g-dome" x1="0" y1="0" x2="1" y2="0">
-          <stop stopColor="#7fe0de" />
-          <stop offset=".45" stopColor="#2aa3ab" />
-          <stop offset="1" stopColor="#145d6a" />
+          <stop stopColor="#6c8bf3" />
+          <stop offset=".45" stopColor="#123dd9" />
+          <stop offset="1" stopColor="#0625a1" />
         </linearGradient>
         <linearGradient id="zm-g-brick" x1="0" y1="0" x2="1" y2="0">
           <stop stopColor="#d9a877" />
@@ -1408,18 +1357,18 @@ function Madrasa() {
           <stop offset="1" stopColor="#ffdc9c" stopOpacity="0" />
         </radialGradient>
         <linearGradient id="zm-g-yardsnow" x1="0" y1="262" x2="0" y2="340" gradientUnits="userSpaceOnUse">
-          <stop stopColor="#d9edf2" />
-          <stop offset=".4" stopColor="#7fb0be" />
-          <stop offset="1" stopColor="#0a2630" />
+          <stop stopColor="#d4dbf7" />
+          <stop offset=".4" stopColor="#6a7ed3" />
+          <stop offset="1" stopColor="#06186c" />
         </linearGradient>
       </defs>
-      <path d={MADRASA_PINES} fill="#0f3a47" />
+      <path d={MADRASA_PINES} fill="#071e81" />
       <circle cx="720" cy="196" r="250" fill="url(#zm-g-lamp)" />
       {[566, 874].map((x) => (
         <g key={x}>
           <path fill="url(#zm-g-brick)" d={`M${x - 13} 278L${x - 9} 74H${x + 9}L${x + 13} 278Z`} />
           <path
-            fill="#2aa3ab"
+            fill="#123dd9"
             d={`M${x - 11.6} 210h23.200v9h-23.200ZM${x - 10.8} 168h21.600v9h-21.600ZM${x - 10} 126h20v9h-20Z`}
           />
           <path fill="#f4fbfb" d={`M${x - 15} 74h30v-7h-30Z`} />
@@ -1429,11 +1378,11 @@ function Madrasa() {
       {[640, 800].map((x) => (
         <g key={x}>
           <path fill="url(#zm-g-brick)" d={`M${x - 46} 278V176H${x + 46}V278Z`} />
-          <path fill="#1b7a84" d={`M${x - 30} 176V152H${x + 30}V176Z`} />
+          <path fill="#092eb8" d={`M${x - 30} 176V152H${x + 30}V176Z`} />
           <path fill="url(#zm-g-dome)" d={dome(x, 153, 33)} />
           <path
             fill="none"
-            stroke="#0f4f5c"
+            stroke="#021f96"
             strokeOpacity=".55"
             strokeWidth="2"
             d={`M${x} 92V153M${x - 4} 103Q${x - 18} 122 ${x - 15} 153M${x + 4} 103Q${x + 18} 122 ${x + 15} 153`}
@@ -1446,9 +1395,9 @@ function Madrasa() {
         </g>
       ))}
       <path fill="url(#zm-g-brick)" d="M662 278V112H778V278Z" />
-      <path fill="none" stroke="#2aa3ab" strokeWidth="6" d="M671 278V121H769V278" />
+      <path fill="none" stroke="#123dd9" strokeWidth="6" d="M671 278V121H769V278" />
       <path fill="#f4fbfb" d="M658 112Q690 101 720 107T782 112V117H658Z" />
-      <path fill="#1b7a84" d={arch(720, 278, 80, 142)} />
+      <path fill="#092eb8" d={arch(720, 278, 80, 142)} />
       <path fill="#ffdc9c" d={arch(720, 278, 62, 120)} />
       <path fill="#fff3d6" d={arch(720, 278, 34, 78)} />
       <path fill="url(#zm-g-yardsnow)" d="M0 276Q180 256 380 268T720 274T1080 266T1440 272V341H0Z" />
@@ -1558,9 +1507,9 @@ function Salawat() {
               <svg viewBox="0 0 300 300" aria-hidden="true">
                 <defs>
                   <radialGradient id="zm-g-bead" cx=".36" cy=".3" r=".75">
-                    <stop stopColor="#b9f3ee" />
-                    <stop offset=".4" stopColor="#2aa3ab" />
-                    <stop offset="1" stopColor="#0f4f5c" />
+                    <stop stopColor="#b1c3fb" />
+                    <stop offset=".4" stopColor="#123dd9" />
+                    <stop offset="1" stopColor="#021f96" />
                   </radialGradient>
                   <radialGradient id="zm-g-beadlit" cx=".36" cy=".3" r=".75">
                     <stop stopColor="#fffbe9" />
@@ -1790,9 +1739,9 @@ function GuestWindow() {
     c.scale(k, k);
     ctx.scale(k, k);
     const veil = c.createRadialGradient(w / 2, h / 2, h * 0.1, w / 2, h / 2, Math.hypot(w, h) * 0.56);
-    veil.addColorStop(0, "#2c6577");
-    veil.addColorStop(0.55, "#4a8799");
-    veil.addColorStop(1, "#b5d8e2");
+    veil.addColorStop(0, "#1f38a5");
+    veil.addColorStop(0.55, "#3650c0");
+    veil.addColorStop(1, "#a9b6ee");
     c.fillStyle = veil;
     c.fillRect(0, 0, w, h);
     c.lineCap = "round";
@@ -2267,7 +2216,7 @@ function Gopher() {
       <ellipse cx="52.500" cy="70" rx="9.500" ry="7.500" fill="#f1d8b8" />
       <ellipse cx="67.500" cy="70" rx="9.500" ry="7.500" fill="#f1d8b8" />
       <ellipse cx="60" cy="63" rx="6.500" ry="4.800" fill="#4a2c22" />
-      <path fill="#00a7c9" d="M19 90Q60 106 101 90L102 101Q60 119 18 101Z" />
+      <path fill="#002de2" d="M19 90Q60 106 101 90L102 101Q60 119 18 101Z" />
       <path fill="#ffb84d" d="M29 35Q31 7 60 7T91 35Q60 25 29 35Z" />
       <circle cx="60" cy="20" r="7.500" fill="#c97a1e" />
       <circle cx="60" cy="20" r="5" fill="#fffbe0" />
@@ -2341,11 +2290,11 @@ function Project() {
                 <stop stopColor="#6b4a40" />
                 <stop offset=".3" stopColor="#4a3230" />
                 <stop offset=".72" stopColor="#2b2a30" />
-                <stop offset="1" stopColor="#0a2630" />
+                <stop offset="1" stopColor="#06186c" />
               </linearGradient>
               <linearGradient id="zm-g-crust" x1="0" y1="286" x2="0" y2="330" gradientUnits="userSpaceOnUse">
                 <stop stopColor="#f4fbfb" />
-                <stop offset="1" stopColor="#a9ccd6" />
+                <stop offset="1" stopColor="#9ba9e4" />
               </linearGradient>
               <radialGradient id="zm-g-room" cx="200" cy="452" r="172" gradientUnits="userSpaceOnUse">
                 <stop stopColor="#ffe3b3" />
@@ -2385,12 +2334,12 @@ function Project() {
             />
             <path fill="#7a4630" d="M56 498Q200 484 344 498C338 526 316 537 272 538H128C84 537 62 526 56 498Z" />
             {/* Server javoni */}
-            <path fill="#143c48" d="M80 412q0-7 7-7h42q7 0 7 7v94H80Z" />
+            <path fill="#0e237f" d="M80 412q0-7 7-7h42q7 0 7 7v94H80Z" />
             {[418, 440, 462, 484].map((y, i) => (
               <g key={y}>
-                <path fill="#245f6e" d={`M86 ${y}h44v15h-44Z`} />
+                <path fill="#18329f" d={`M86 ${y}h44v15h-44Z`} />
                 <circle className="zm-led" cx="94" cy={y + 7.5} r="3" fill="#7dffc4" style={cssVars({ "--n": i })} />
-                <path stroke="#0d2f3a" strokeWidth="2.500" d={`M106 ${y + 7.5}h18`} />
+                <path stroke="#081c75" strokeWidth="2.500" d={`M106 ${y + 7.5}h18`} />
               </g>
             ))}
           </svg>
@@ -2426,8 +2375,8 @@ function Project() {
           <div className="zm-worker">
             <Gopher />
             <svg className="zm-desk" viewBox="0 0 120 60" aria-hidden="true">
-              <path fill="#143c48" d="M34 8q0-5 5-5h42q5 0 5 5v32H34Z" />
-              <circle cx="60" cy="22" r="5" fill="#6fe3f5" />
+              <path fill="#0e237f" d="M34 8q0-5 5-5h42q5 0 5 5v32H34Z" />
+              <circle cx="60" cy="22" r="5" fill="#6584ff" />
               <path fill="#5d3323" d="M6 40h108v8H6Z" />
               <path fill="#472518" d="M16 48h8v12h-8ZM96 48h8v12h-8Z" />
               <ellipse className="zm-paw" cx="28" cy="38" rx="9" ry="6.500" fill="#8a5638" />
@@ -2459,6 +2408,26 @@ function Dawn() {
     <section className="zm-dawn">
       <span className="zm-sunrise" aria-hidden="true" />
       <svg viewBox="0 0 1440 400" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+        <defs>
+          <linearGradient id="zh-g-lit" x1="0" y1="40" x2="0" y2="400" gradientUnits="userSpaceOnUse">
+            <stop stopColor="#fdf3ea" />
+            <stop offset=".3" stopColor="#b3bde5" />
+            <stop offset=".75" stopColor="#5c72c7" />
+          </linearGradient>
+          <linearGradient id="zh-g-dim" x1="0" y1="40" x2="0" y2="400" gradientUnits="userSpaceOnUse">
+            <stop stopColor="#7d8dd3" />
+            <stop offset=".4" stopColor="#475ebe" />
+            <stop offset=".8" stopColor="#4e65bf" />
+          </linearGradient>
+          <linearGradient id="zh-g-mid" x1="0" y1="200" x2="0" y2="400" gradientUnits="userSpaceOnUse">
+            <stop stopColor="#3852b8" />
+            <stop offset="1" stopColor="#1f379c" />
+          </linearGradient>
+          <linearGradient id="zh-g-near" x1="0" y1="240" x2="0" y2="400" gradientUnits="userSpaceOnUse">
+            <stop stopColor="#1a3193" />
+            <stop offset="1" stopColor="#0b2180" />
+          </linearGradient>
+        </defs>
         {FAR_PEAKS.map((p) => (
           <g key={p.body}>
             <path d={p.body} fill="url(#zh-g-lit)" />
@@ -2478,712 +2447,22 @@ function Dawn() {
   );
 }
 
-/* ==================== FUTBOL ==================== */
-const pent = (cx: number, cy: number, r: number, turn: number) =>
-  `M${Array.from({ length: 5 }, (_, i) => {
-    const a = turn + (i * Math.PI * 2) / 5;
-    return `${(cx + Math.cos(a) * r).toFixed(1)} ${(cy + Math.sin(a) * r).toFixed(1)}`;
-  }).join("L")}Z`;
-const UP = -Math.PI / 2;
-const RIM = Array.from({ length: 5 }, (_, i) => UP + (i * Math.PI * 2) / 5);
-const PATCHES =
-  pent(50, 50, 17, UP) + RIM.map((a) => pent(50 + Math.cos(a) * 47, 50 + Math.sin(a) * 47, 16, a)).join("");
-const SEAMS = RIM.map((a) => {
-  const at = (r: number, turn = 0) => `${50 + Math.cos(a + turn) * r} ${50 + Math.sin(a + turn) * r}`;
-  return `M${at(17)}L${at(32)}M${at(38, 0.36)}L${at(38, 0.9)}`;
-}).join("");
-
-/* Darvoza to‘ri: orqa devor to‘p tekkan joyda bo‘rtadi. u, v — 0..1 */
-type Bulge = { x: number; y: number; force: number };
-const netPoint = (u: number, v: number, b?: Bulge) => {
-  const x = 26 + 248 * u;
-  const y = 16 + 96 * v + Math.sin(u * Math.PI) * 3 * (1 - v);
-  if (!b) return `${x.toFixed(1)} ${y.toFixed(1)}`;
-  const dx = x - b.x;
-  const dy = y - b.y;
-  const k = b.force * Math.exp(-(dx * dx + dy * dy) / 1500);
-  return `${(x + dx * k).toFixed(1)} ${(y + dy * k + 9 * k).toFixed(1)}`;
-};
-const netMesh = (b?: Bulge) => {
-  const line = (n: number, at: (t: number) => string) =>
-    `M${Array.from({ length: n + 1 }, (_, i) => at(i / n)).join("L")}`;
-  return [
-    ...Array.from({ length: 23 }, (_, i) => line(8, (t) => netPoint(i / 22, t, b))),
-    ...Array.from({ length: 10 }, (_, i) => line(22, (t) => netPoint(t, i / 9, b))),
-  ].join("");
-};
-const NET_BACK = netMesh();
-/* Yon va tepa to‘rlar: ustunlardan orqaga tortilgan */
-const NET_SIDES = [
-  ...Array.from({ length: 8 }, (_, i) => {
-    const v = i / 7;
-    return `M4 ${4 + 117 * v}L26 ${16 + 96 * v}M296 ${4 + 117 * v}L274 ${16 + 96 * v}`;
-  }),
-  ...Array.from(
-    { length: 23 },
-    (_, i) => `M${4 + (292 * i) / 22} 4L${26 + (248 * i) / 22} ${16 + Math.sin((i / 22) * Math.PI) * 3}`,
-  ),
-  "M11 8V119M18.500 12V115M289 8V119M281.500 12V115M12 8.500H288M19 12.500H281",
-].join("");
-
-const STAND_PINES = Array.from({ length: 40 }, (_, i) => pine(i * 20 - 200, 124, 40 + noise(i + 31) * 46)).join("");
-
-/* Qorboboning gaplari */
-const SAY = {
-  hello: ["Ho-ho-ho! Qani, tepib ko‘r-chi!"],
-  aim: ["Qayerga tepmoqchisan, a?", "Ko‘zingdan bilib turibman.", "Shoshma, tayyorlanib olay."],
-  wait: ["Kutyapman! Soqolim muzlab qoldi.", "Tepasanmi yoki choy ichib kelaymi?", "Qo‘rqma, tep!"],
-  goal: [
-    "O, zo‘r! Yaxshi tepding!",
-    "Gol! Qo‘lim yetmadi.",
-    "Qoyil! Buni kutmagandim.",
-    "Ana zarba! Haqiqiy futbolchi ekansan.",
-    "Barakalla! Yana bitta tep.",
-  ],
-  wrong: ["Meni aldading! Men narigi tomonga sakrabman.", "Voy, noto‘g‘ri tomonni tanlabman. Zo‘r gol!"],
-  corner: ["Naq burchakka! Buni hech kim ololmaydi.", "Tepa burchak! Qoyil qoldim."],
-  low: ["Pastdan o‘tkazib yubording. Ayyorsan!", "Yerlatib tepding, zo‘r! Egilishga ulgurmadim."],
-  curl: ["Qanday aylantirding buni? Zo‘r!", "To‘p burilib ketdi-ku! Ajoyib zarba."],
-  two: ["Ketma-ket ikkita! Qizib ketding.", "Yana gol! Bugun kuning ekan."],
-  three: ["Ketma-ket uchta! Sen ustasi ekansan.", "Uchinchi gol! Shlyapamni yechaman."],
-  many: ["Yana gol! Seni to‘xtatib bo‘lmaydi.", "Bas, bas! Darvozamga rahm qil.", "Bu yil eng zo‘r futbolchi sensan!"],
-  left: ["Chapga qiyshiq ketdi! O‘ngroqqa ol.", "Qiyshiq tepding! To‘p archazorga ketdi."],
-  right: ["O‘ngga qiyshiq ketdi! Chaproqqa ol.", "Qiyshiq-ku! Darvoza bu yoqda edi."],
-  over: ["Osmonga tepding! Bug‘ularim qo‘rqib ketdi.", "Baland ketdi! Pastroq tep.", "Oyga yetib bormadimi ishqilib?"],
-  post: ["Ustunga tegdi! Sal qoldi-ya!", "Jaranglab ketdi! Ustun meni qutqardi."],
-  bar: ["To‘singa tegdi! Bir qarich pastroq bo‘lsa, gol edi.", "Voy, to‘sin! Yuragim chiqib ketdi."],
-  save: [
-    "Ushladim! Yana bir urinib ko‘r.",
-    "Ho-ho! Qariman, lekin epchilman.",
-    "Yaxshi zarba, lekin men ham zo‘rman.",
-    "Bo‘lmadi! Burchakroqqa tep.",
-  ],
-  middle: ["Naq qo‘limga tepding! Chetroqqa ol.", "O‘rtada men turibman-ku!"],
-  weak: ["Bu pas-ku! Kuchliroq tep.", "Juda sekin. Oyog‘ing muzlab qoldimi?"],
-  back: ["Darvoza bu tomonda! To‘pni men tomon sur."],
-};
-type Mood = keyof typeof SAY;
-type Pose = "ready" | "dive" | "catch" | "happy" | "sad";
-
-function Santa() {
-  const arm = (
-    <>
-      <path fill="#d8402f" d="M-10 -4Q0 -12 10 -4L9 36H-9Z" />
-      <path fill="#a92c22" d="M3 -8Q10 -7 10 -4L9 36H3Z" opacity=".55" />
-      <rect x="-12" y="32" width="24" height="10" rx="5" fill="#fbfdfd" />
-      <path fill="#1c8f6b" d="M-11 41H11L13 56Q13 69 0 69T-13 56Z" />
-      <path fill="#1c8f6b" d="M9 44Q19 44 18 53Q17 58 11 57Z" />
-      <path stroke="#0f6249" strokeWidth="2" strokeLinecap="round" d="M-5 58V66M1 58V67M7 57V64" />
-    </>
-  );
-  return (
-    <svg viewBox="0 0 140 180" aria-hidden="true">
-      <g className="zm-legs">
-        <path fill="#c23627" d="M44 118H69V160H47Z" />
-        <path fill="#b02e21" d="M71 118H96L93 160H71Z" />
-        <path fill="#fbfdfd" d="M44 152h26v9H44ZM70 152h26v9H70Z" />
-        <path fill="#1d2428" d="M46 160h23v17H36q0-10 10-11ZM71 160h23v6q10 1 10 11H71Z" />
-      </g>
-      <path fill="#d8402f" d="M38 78Q70 60 102 78L107 128Q70 140 33 128Z" />
-      <path fill="#a92c22" d="M88 72Q98 74 102 78L107 128Q100 131 92 132Z" opacity=".5" />
-      <path fill="#fbfdfd" d="M32 124Q70 137 108 124L109 134Q70 147 31 134Z" />
-      <path fill="#1d2428" d="M35 106Q70 116 105 106L106 116Q70 126 34 116Z" />
-      <rect x="60" y="106" width="20" height="15" rx="3" fill="none" stroke="#ffcf5c" strokeWidth="4" />
-      <g className="zm-head">
-        <circle cx="70" cy="50" r="25" fill="#f6c7a3" />
-        <path
-          fill="#fbfdfd"
-          d="M45 48Q40 78 54 88Q62 97 70 97T86 88Q100 78 95 48Q90 60 82 59Q70 52 58 59Q50 60 45 48Z"
-        />
-        <path fill="#e3eef0" d="M52 74Q60 92 70 92T88 74Q84 97 70 97T52 74Z" />
-        <circle cx="54" cy="55" r="5" fill="#f09a80" opacity=".8" />
-        <circle cx="86" cy="55" r="5" fill="#f09a80" opacity=".8" />
-        <ellipse className="zm-mouth" cx="70" cy="69" rx="6" ry="4" fill="#8c2f2a" />
-        <path fill="#fff" d="M70 61Q60 57 52 66Q61 70 70 64Q79 70 88 66Q80 57 70 61Z" />
-        <circle cx="70" cy="57" r="6" fill="#e88d6f" />
-        <circle cx="61" cy="47" r="3.200" fill="#1d2428" />
-        <circle cx="79" cy="47" r="3.200" fill="#1d2428" />
-        <path stroke="#fbfdfd" strokeWidth="4" strokeLinecap="round" d="M55 40Q60 36 65 39M75 39Q80 36 85 40" />
-        <path fill="#d8402f" d="M46 33Q50 4 78 4Q104 8 108 36Q98 24 92 26L94 33Z" />
-        <path fill="#a92c22" d="M78 4Q104 8 108 36Q98 24 92 26Q90 12 78 4Z" opacity=".6" />
-        <circle cx="108" cy="38" r="7.500" fill="#fbfdfd" />
-        <rect x="42" y="27" width="56" height="13" rx="6.500" fill="#fbfdfd" />
-      </g>
-      <g transform="translate(40 84)">
-        <g className="zm-arm zm-arm-l">{arm}</g>
-      </g>
-      <g transform="translate(100 84) scale(-1 1)">
-        <g className="zm-arm zm-arm-r">{arm}</g>
-      </g>
-    </svg>
-  );
-}
-
-const clamp = (n: number, low: number, high: number) => Math.min(high, Math.max(low, n));
-const FAR = 0.42; // darvoza chizig‘ida to‘p shuncha kichrayadi
-
-type Shot = { x: number; y: number; power: number; curl: number }; // nishon, ekran koordinatasida
-
-function Pitch() {
-  const field = useRef<HTMLDivElement>(null);
-  const goal = useRef<HTMLDivElement>(null);
-  const net = useRef<SVGPathElement>(null);
-  const ball = useRef<HTMLSpanElement>(null);
-  const spin = useRef<SVGSVGElement>(null);
-  const shadow = useRef<HTMLSpanElement>(null);
-  const diver = useRef<HTMLSpanElement>(null);
-  const guide = useRef<HTMLSpanElement>(null);
-  const busy = useRef(false);
-  const alive = useRef(true);
-  const streak = useRef(0);
-  const pull = useRef<{ x: number; y: number; t: number }[]>([]);
-  const [score, setScore] = useState({ goals: 0, shots: 0 });
-  const [gol, setGol] = useState(0);
-  const [pose, setPose] = useState<Pose>("ready");
-  const [talk, setTalk] = useState({ key: 0, text: SAY.hello[0] });
-  const [playing, setPlaying] = useState(false);
-
-  const say = (mood: Mood) =>
-    setTalk((old) => {
-      const fresh = SAY[mood].filter((text) => text !== old.text);
-      const list = fresh.length ? fresh : SAY[mood];
-      return { key: old.key + 1, text: list[Math.floor(Math.random() * list.length)] };
-    });
-
-  useEffect(() => {
-    alive.current = true;
-    return () => {
-      alive.current = false;
-    };
-  }, []);
-
-  // Uzoq tepilmasa, Qorbobo o‘zi gap boshlaydi
-  useEffect(() => {
-    if (playing) return;
-    const id = window.setTimeout(() => say("wait"), 16_000);
-    return () => window.clearTimeout(id);
-  }, [playing, score.shots]);
-
-  /* Oyoq yoki to‘p tekkan joydan qor sachraydi */
-  const puff = (x: number, y: number, size: number) => {
-    const box = field.current;
-    if (!box || calm()) return;
-    const f = box.getBoundingClientRect();
-    for (let i = 0; i < 9; i++) {
-      const bit = document.createElement("i");
-      const s = size * (0.3 + Math.random() * 0.6);
-      bit.className = "zm-puff";
-      bit.style.cssText = `width:${s}px;height:${s}px;left:${x - f.left - s / 2}px;top:${y - f.top - s / 2}px`;
-      box.append(bit);
-      const side = (Math.random() - 0.5) * size * 7;
-      const up = size * (1 + Math.random() * 2.4);
-      bit.animate(
-        [
-          { transform: "none", opacity: 1 },
-          { transform: `translate(${side * 0.6}px, ${-up}px)`, opacity: 0.9, offset: 0.4 },
-          { transform: `translate(${side}px, ${size * 0.4}px) scale(0.4)`, opacity: 0 },
-        ],
-        { duration: 420 + Math.random() * 260, easing: "ease-out" },
-      ).onfinish = () => bit.remove();
-    }
-  };
-
-  const shake = (x: number, y: number, power: number) => {
-    const path = net.current;
-    const g = goal.current?.getBoundingClientRect();
-    if (!path || !g || calm()) return;
-    const hit = { x: ((x - g.left) / g.width) * 300, y: ((y - g.top) / g.height) * 122 };
-    const start = performance.now();
-    const step = (now: number) => {
-      const t = (now - start) / 900;
-      if (t >= 1 || !alive.current) {
-        path.setAttribute("d", NET_BACK);
-        return;
-      }
-      const force = (0.45 + power * 0.5) * Math.cos(t * 15) * (1 - t) ** 2.4;
-      path.setAttribute("d", netMesh({ ...hit, force }));
-      requestAnimationFrame(step);
-    };
-    requestAnimationFrame(step);
-  };
-
-  const shoot = async (shot: Shot) => {
-    const [f, g, b, k] = [field.current, goal.current, ball.current, diver.current];
-    if (busy.current || !f || !g || !b || !k || !spin.current || !shadow.current) return;
-    busy.current = true;
-    setPlaying(true);
-
-    const box = g.getBoundingClientRect();
-    const from = b.getBoundingClientRect();
-    const santa = k.getBoundingClientRect();
-    const r = from.width / 2;
-    const cx = from.left + r;
-    const cy = from.top + r;
-    const floor = from.bottom; // to‘p turgan yer
-    const line = box.bottom; // darvoza chizig‘i
-    const horizon = (line - FAR * floor) / (1 - FAR);
-    const near = r * FAR;
-    const tx = shot.x;
-    const ty = Math.min(shot.y, line - near);
-    const { power, curl } = shot;
-
-    // ---------- Zarba natijasi ----------
-    const post = Math.min(Math.abs(tx - box.left), Math.abs(tx - box.right)) < near + 2 && ty > box.top - near;
-    const bar = !post && Math.abs(ty - box.top) < near + 2 && tx > box.left && tx < box.right;
-    const inside = !post && !bar && tx > box.left && tx < box.right && ty > box.top;
-    const wide = clamp(Math.abs(tx - cx) / (box.width / 2), 0, 1);
-    const high = clamp((line - ty) / box.height, 0, 1);
-    const weak = power < 0.24;
-    const chance = weak
-      ? 0.95
-      : 0.98 - wide * 0.62 - power * 0.34 - (high > 0.7 ? wide * 0.3 : 0) - Math.min(Math.abs(curl) / box.width, 0.3);
-    const saved = inside && Math.random() < chance;
-    const fooled = inside && !saved && wide > 0.25 && Math.random() < 0.5;
-
-    // ---------- To‘p parvozi: tortish kuchi, sakrash, aylanish ----------
-    // d — masofa (0 — to‘p joyi, 1 — darvoza), X va h — to‘p joyidagi o‘lchamda
-    const metre = box.height / FAR / 2.44;
-    const gravity = 9.8 * metre;
-    const flight = 0.98 - 0.52 * power;
-    const X1 = (tx - cx) / FAR;
-    const h1 = Math.max(0, (line - ty) / FAR - r);
-    const rolls = h1 < 0.35 * metre && power < 0.5;
-    const lift = rolls ? 0 : (h1 + 0.5 * gravity * flight * flight) / flight;
-    const holds = saved && (wide < 0.3 || weak);
-    const chest = santa.top + santa.height / 2;
-    const palm = Math.max(
-      0,
-      (line - (chest + clamp(ty - chest, -santa.height * 0.35, santa.height * 0.1) + santa.height * 0.13)) / FAR - r,
-    );
-    const dt = 1 / 60;
-    const total = flight + (holds ? 0.9 : 1.15);
-    const frames: Keyframe[] = [];
-    const shade: Keyframe[] = [];
-    let d = 0;
-    let X = 0;
-    let h = 0;
-    let vd = 1 / flight;
-    let vX = 0;
-    let vh = lift;
-    let arrived = false;
-    let netted = 0;
-    let landing: { at: number; x: number; y: number } | null = null;
-    const steps = Math.ceil(total / dt);
-    for (let i = 0; i <= steps; i++) {
-      const time = i * dt;
-      const t = Math.min(time / flight, 1);
-      if (time < flight) {
-        const before = X;
-        d = t;
-        X = X1 * t + curl * 4 * t * (1 - t);
-        h = rolls ? 0 : Math.max(0, lift * time - 0.5 * gravity * time * time);
-        vX = (X - before) / dt;
-        vh = lift - gravity * time;
-      } else {
-        if (!arrived) {
-          arrived = true;
-          X = X1;
-          h = h1;
-          d = 1;
-          const away = Math.sign(tx - cx) || 1;
-          if (post) {
-            const outer = Math.abs(tx - cx) > box.width / 2;
-            vd = -0.45 / flight;
-            vX = away * (outer ? 1 : -1) * (1.5 + power * 3) * metre;
-            vh = Math.max(vh, 0) * 0.4;
-          } else if (bar) {
-            vd = -0.4 / flight;
-            vX *= 0.4;
-            vh = (ty < box.top ? 3.2 : -1) * metre;
-          } else if (saved && !holds) {
-            vd = -0.24 / flight;
-            vX = away * (2.5 + power * 3) * metre;
-            vh = 1.6 * metre;
-          } else if (!inside && !holds) {
-            vX = X1 / flight - (curl * 4) / flight;
-          }
-        }
-        if (holds) {
-          // To‘p qo‘lqoplar orasiga tortiladi
-          h += (palm - h) * 0.22;
-        } else {
-          vh -= gravity * dt;
-          d += vd * dt;
-          X += vX * dt;
-          h += vh * dt;
-          if (inside && !saved && !netted && d >= 1.09) {
-            netted = time;
-            vd *= -0.05;
-            vX *= 0.1;
-            vh *= 0.15;
-          }
-          if (h < 0) {
-            h = 0;
-            if (!landing && !inside && !post && !bar) landing = { at: time, x: X, y: d };
-            vh = Math.abs(vh) > metre ? -vh * 0.42 : 0;
-            vX *= 0.75;
-            vd *= !inside && !post && !bar ? 0.4 : 0.8;
-          }
-        }
-      }
-      const s = 1 / (1 + d * (1 / FAR - 1));
-      const ground = horizon + (floor - horizon) * s;
-      const x = X * s;
-      const y = ground - (h + r) * s - cy;
-      const gone = clamp((total - time) / 0.22, 0, 1);
-      const seen = holds || (inside && !saved) ? 1 : gone;
-      frames.push({
-        transform: `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) scale(${s.toFixed(3)})`,
-        opacity: seen,
-      });
-      shade.push({
-        transform: `translate(${x.toFixed(1)}px, ${(ground - floor).toFixed(1)}px) scale(${(s * (1 + h / metre / 5)).toFixed(3)})`,
-        opacity: (seen * clamp(1 - h / metre / 3.4, 0.15, 1)).toFixed(2),
-      });
-    }
-
-    const rate = calm() ? 0.02 : 1;
-    const timing = { duration: total * 1000 * rate, fill: "forwards" } as const;
-    const wait = (sec: number) => new Promise((done) => window.setTimeout(done, Math.max(0, sec * 1000 * rate)));
-
-    // ---------- Qorbobo ----------
-    const sx = santa.left + santa.width / 2;
-    const sy = santa.top + santa.height / 2;
-    const tall = santa.height;
-    let gx = tx;
-    let gy = ty;
-    if (fooled) gx = 2 * cx - tx;
-    else if (!saved) gx = cx + clamp((tx - cx) * 0.62, -box.width * 0.36, box.width * 0.36);
-    if (fooled) gy = line - box.height * 0.5;
-    if (!inside) gy = Math.max(gy, box.top + box.height * 0.25);
-    const stands = holds || weak;
-    const up = Math.max(sy - gy, 0) + tall * 0.42;
-    const lean = stands ? 0 : clamp(Math.atan2(gx - sx, up), -1.5, 1.5);
-    const low = line - tall * 0.2;
-    const mx = stands ? gx - sx : gx - Math.sin(lean) * tall * 0.5 - sx;
-    const my = stands ? clamp(gy - sy, -tall * 0.35, tall * 0.1) : Math.min(gy + Math.cos(lean) * tall * 0.5, low) - sy;
-    const deg = (lean * 180) / Math.PI;
-    const flat = Math.abs(deg) > 28 ? Math.sign(deg) * 86 : deg * 0.2;
-    const lands = Math.abs(deg) > 28 ? low - sy : 0;
-    const reach = flight / total;
-    const dive = k.animate(
-      [
-        { transform: "none" },
-        {
-          transform: `translateY(${tall * 0.05}px) scaleY(0.93)`,
-          offset: reach * 0.32,
-          easing: "cubic-bezier(0.2, 0.7, 0.4, 1)",
-        },
-        {
-          transform: `translate(${mx}px, ${my}px) rotate(${deg}deg)`,
-          offset: reach,
-          easing: "cubic-bezier(0.5, 0, 0.9, 0.6)",
-        },
-        {
-          transform: `translate(${mx * (stands ? 1 : 1.08)}px, ${stands ? my : lands}px) rotate(${stands ? 0 : flat}deg)`,
-          offset: Math.min(reach + 0.2, 0.96),
-        },
-        {
-          transform: `translate(${mx * (stands ? 1 : 1.08)}px, ${stands ? my : lands}px) rotate(${stands ? 0 : flat}deg)`,
-        },
-      ],
-      timing,
-    );
-
-    // ---------- Zarba ----------
-    puff(cx, floor, r * 0.55);
-    b.dataset.at = "air";
-    const fly = b.animate(frames, timing);
-    const dark = shadow.current.animate(shade, timing);
-    const roll = spin.current.animate(
-      [{ transform: "none" }, { transform: `rotate(${(curl < 0 ? -1 : 1) * (500 + power * 700)}deg)` }],
-      { ...timing, easing: "cubic-bezier(0.2, 0.6, 0.4, 1)" },
-    );
-    await wait(flight * 0.3);
-    if (!alive.current) return;
-    setPose(stands ? "catch" : "dive");
-    await wait(flight * 0.7);
-    if (!alive.current) return;
-
-    // To‘p darvoza chizig‘iga yetdi
-    b.dataset.at = inside && !saved ? "net" : !inside && !post && !bar ? "behind" : "air";
-    const scored = inside && !saved;
-    streak.current = scored ? streak.current + 1 : 0;
-    setScore((s) => ({ goals: s.goals + (scored ? 1 : 0), shots: s.shots + 1 }));
-    if (scored) {
-      const run = streak.current;
-      setGol((n) => n + 1);
-      if (run > 3) say("many");
-      else if (run === 3) say("three");
-      else if (run === 2) say("two");
-      else if (wide > 0.68 && high > 0.6) say("corner");
-      else if (Math.abs(curl) > box.width * 0.16) say("curl");
-      else if (fooled) say("wrong");
-      else if (high < 0.22) say("low");
-      else say("goal");
-      await wait(netted - flight);
-      shake(tx, ty, power);
-    } else if (saved) say(weak ? "weak" : holds ? "middle" : "save");
-    else if (post) say("post");
-    else if (bar) say("bar");
-    else if (tx > box.left && tx < box.right) say("over");
-    else say(tx < cx ? "left" : "right");
-    if (post || bar) shake(tx, box.top + 20, 0.05);
-    if (landing) {
-      const { at, x, y } = landing as { at: number; x: number; y: number };
-      window.setTimeout(
-        () => {
-          const s = 1 / (1 + y * (1 / FAR - 1));
-          if (alive.current) puff(cx + x * s, horizon + (floor - horizon) * s, r * 0.4);
-        },
-        Math.max(0, at - flight) * 1000 * rate,
-      );
-    }
-    await fly.finished.catch(() => {});
-    if (!alive.current) return;
-
-    // ---------- Turib, joyiga qaytadi ----------
-    setPose(scored ? "sad" : "happy");
-    const rise = k.animate([{ transform: getComputedStyle(k).transform }, { transform: "none" }], {
-      duration: 620 * rate,
-      easing: "cubic-bezier(0.34, 1.2, 0.64, 1)",
-    });
-    dive.cancel();
-    if (scored || holds) await wait(0.45);
-    if (!alive.current) return;
-    [fly, dark, roll].forEach((a) => a.cancel());
-    delete b.dataset.at;
-    b.animate(
-      [
-        { transform: "translateY(-70px) scale(0.7)", opacity: 0, easing: "ease-in" },
-        { transform: "none", opacity: 1, offset: 0.55, easing: "ease-out" },
-        { transform: "translateY(-14px)", offset: 0.78, easing: "ease-in" },
-        { transform: "none" },
-      ],
-      { duration: 520 * rate },
-    );
-    await rise.finished.catch(() => {});
-    busy.current = false;
-    if (!alive.current) return;
-    setPlaying(false);
-    window.setTimeout(() => alive.current && !busy.current && setPose("ready"), 1300);
-  };
-
-  /* Maydonga bosilsa, to‘p o‘sha joyga tepiladi. Klaviaturada nishon tasodifiy, ba’zan qiyshiq ham ketadi */
-  const aimAt = (at?: { x: number; y: number }) => {
-    const g = goal.current?.getBoundingClientRect();
-    if (!g) return;
-    const x = at?.x ?? g.left + g.width * (Math.random() * 1.16 - 0.08);
-    const y = at?.y ?? g.top + g.height * (Math.random() * 1.1 - 0.1);
-    const err = () => (Math.random() - 0.5) * g.width * 0.05;
-    shoot({ x: x + err(), y: y + err(), power: 0.55 + Math.random() * 0.35, curl: err() * 3 });
-  };
-  const press = useRef<{ x: number; y: number } | null>(null);
-  const lift = (e: ReactPointerEvent) => {
-    const from = press.current;
-    press.current = null;
-    if (from && Math.hypot(e.clientX - from.x, e.clientY - from.y) < 14) aimAt({ x: e.clientX, y: e.clientY });
-  };
-
-  /* To‘pni surib tepish: yo‘nalish, kuch va egri chiziq barmoqdan olinadi */
-  const read = (): Shot | null => {
-    const g = goal.current?.getBoundingClientRect();
-    const b = ball.current?.getBoundingClientRect();
-    const path = pull.current;
-    const a = path[0];
-    const z = path[path.length - 1];
-    if (!g || !b || !a || path.length < 2) return null;
-    const dx = z.x - a.x;
-    const dy = z.y - a.y;
-    const length = Math.hypot(dx, dy);
-    if (dy > -12) return null;
-    const cx = b.left + b.width / 2;
-    const cy = b.top + b.height / 2;
-    const recent = path.filter((p) => z.t - p.t < 110);
-    const first = recent[0] ?? a;
-    const speed = Math.hypot(z.x - first.x, z.y - first.y) / Math.max(z.t - first.t, 16);
-    // Uzoq mo‘ljallab qo‘yib yuborilsa ham zarba kuchsiz bo‘lib qolmaydi
-    const far = field.current?.offsetHeight ?? 400;
-    const power = clamp(Math.max(0.12 + speed * 0.42, (length / far) * 0.75), 0.12, 1);
-    // Chiziqdan eng ko‘p chetga chiqqan nuqta — aylanma zarba
-    let bow = 0;
-    for (const p of path) {
-      const off = ((p.x - a.x) * dy - (p.y - a.y) * dx) / length;
-      if (Math.abs(off) > Math.abs(bow)) bow = off;
-    }
-    const curl = Math.abs(bow) > 7 ? -bow * 2.4 : 0;
-    const reach = cy + dy;
-    if (reach < g.bottom) return { x: cx + dx, y: reach, power, curl };
-    // Qisqa surilsa, yo‘nalish davom ettiriladi, balandlikni kuch belgilaydi
-    return {
-      x: cx + (dx / -dy) * (cy - g.bottom),
-      y: g.bottom - g.height * clamp(power * 1.25 - 0.3, 0, 1.25),
-      power,
-      curl,
-    };
-  };
-
-  const point = () => {
-    const mark = guide.current;
-    const f = field.current?.getBoundingClientRect();
-    if (!mark || !f) return;
-    const shot = read();
-    mark.style.opacity = shot ? "1" : "0";
-    if (shot) mark.style.transform = `translate(${shot.x - f.left}px, ${shot.y - f.top}px)`;
-  };
-
-  const grab = (e: ReactPointerEvent<HTMLButtonElement>) => {
-    if (busy.current) return;
-    e.currentTarget.setPointerCapture(e.pointerId);
-    pull.current = [{ x: e.clientX, y: e.clientY, t: e.timeStamp }];
-    if (Math.random() < 0.5) say("aim");
-  };
-  const drag = (e: ReactPointerEvent) => {
-    if (!pull.current.length) return;
-    pull.current.push({ x: e.clientX, y: e.clientY, t: e.timeStamp });
-    point();
-  };
-  const release = (e: ReactPointerEvent) => {
-    if (!pull.current.length) return;
-    pull.current.push({ x: e.clientX, y: e.clientY, t: e.timeStamp });
-    const shot = e.type === "pointerup" ? read() : null;
-    pull.current = [];
-    if (guide.current) guide.current.style.opacity = "0";
-    if (shot) shoot(shot);
-    else if (e.type === "pointerup") say("back");
-  };
-
-  return (
-    <div className="zm-pitch">
-      <SnowCap max={20} />
-      <div ref={field} className="zm-field" data-playing={playing}>
-        <svg className="zm-ground" viewBox="0 0 400 300" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
-          <defs>
-            <linearGradient id="zm-g-snow" x1="0" y1="132" x2="0" y2="300" gradientUnits="userSpaceOnUse">
-              <stop stopColor="#9cc6d2" />
-              <stop offset=".34" stopColor="#d5eaef" />
-              <stop offset=".7" stopColor="#eef8fa" />
-              <stop offset="1" stopColor="#a9ced8" />
-            </linearGradient>
-            <radialGradient id="zm-g-pool">
-              <stop stopColor="#fffdf2" stopOpacity=".85" />
-              <stop offset="1" stopColor="#fffdf2" stopOpacity="0" />
-            </radialGradient>
-          </defs>
-          <path fill="#0d3542" d={STAND_PINES} />
-          <path fill="url(#zm-g-snow)" d="M-300 134Q-160 112 -40 128T130 124T290 127T430 122T700 134V300H-300Z" />
-          <path
-            fill="#86b4c2"
-            opacity=".45"
-            d="M-300 146Q-60 134 100 143T340 141T700 146L700 152Q400 146 200 150T-300 152Z"
-          />
-          <ellipse cx="200" cy="214" rx="210" ry="62" fill="url(#zm-g-pool)" />
-          <g fill="none" stroke="#5a93a4" strokeOpacity=".55">
-            <path strokeWidth="2" d="M-300 186.500H700" />
-            <path strokeWidth="2.400" d="M58 186.500L24 212H376L342 186.500" />
-            <path strokeWidth="3.200" d="M-34 186.500L-150 281H550L434 186.500" />
-          </g>
-          <path
-            stroke="#8dbac8"
-            strokeOpacity=".5"
-            strokeWidth="3"
-            strokeLinecap="round"
-            d="M120 226l7 2M141 238l8 1M96 246l8 3M262 230l8-2M283 243l8 1M252 257l9 2M150 262l8-1M306 222l6 2M74 226l6 1"
-          />
-        </svg>
-        <span className="zm-lamp" />
-        <span className="zm-lamp" />
-
-        <div ref={goal} className="zm-goal">
-          <svg viewBox="0 0 300 122" preserveAspectRatio="none" aria-hidden="true">
-            <path className="zm-net" d={NET_SIDES} />
-            <path ref={net} className="zm-net" d={NET_BACK} />
-          </svg>
-        </div>
-        <span ref={shadow} className="zm-shadow" />
-        <span ref={ball} className="zm-football">
-          <svg ref={spin} viewBox="0 0 100 100" aria-hidden="true">
-            <clipPath id="zm-round">
-              <circle cx="50" cy="50" r="48" />
-            </clipPath>
-            <circle cx="50" cy="50" r="48" fill="#fbfeff" />
-            <g clipPath="url(#zm-round)">
-              <path d={PATCHES} fill="#0d2f3a" />
-              <path d={SEAMS} fill="none" stroke="#0d2f3a" strokeWidth="3" />
-            </g>
-          </svg>
-        </span>
-        <span className="zm-keeper">
-          <span ref={diver} className="zm-santa" data-pose={pose}>
-            <Santa />
-          </span>
-        </span>
-        <div className="zm-frame" aria-hidden="true">
-          <SnowCap max={9} />
-        </div>
-
-        <button
-          type="button"
-          className="zm-aim"
-          aria-label="Darvozaga zarba berish"
-          onPointerDown={(e) => {
-            press.current = { x: e.clientX, y: e.clientY };
-          }}
-          onPointerUp={lift}
-          onPointerCancel={() => {
-            press.current = null;
-          }}
-          onClick={(e) => e.detail === 0 && aimAt()}
-        />
-        <button
-          type="button"
-          className="zm-grab"
-          tabIndex={-1}
-          aria-hidden="true"
-          onPointerDown={grab}
-          onPointerMove={drag}
-          onPointerUp={release}
-          onPointerCancel={release}
-        />
-        <span ref={guide} className="zm-target" aria-hidden="true" />
-
-        <p key={talk.key} className="zm-talk" role="status">
-          {talk.text}
-        </p>
-        {gol > 0 && (
-          <span key={gol} className="zm-result" aria-hidden="true">
-            Gol!
-          </span>
-        )}
-      </div>
-      <p className="zm-score">
-        <span>
-          <b>{score.goals}</b> gol
-        </span>
-        <span>
-          <b>{score.shots}</b> zarba
-        </span>
-      </p>
-    </div>
-  );
-}
-
 /* ==================== USLUBLAR ==================== */
 const CSS = `
 @import url("https://fonts.googleapis.com/css2?family=Geologica:wght@400..800&display=swap");
 
 .zh {
-  --ground: #0a2630;
-  --deep: #051820;
-  --line: rgb(214 238 243 / 0.14);
+  --ground: #06186c;
+  --deep: #011261;
+  --line: rgb(209 217 248 / 0.14);
   --snow: #f4fbfb;
-  --mist: #abc9ce;
+  --mist: #9daadc;
   --peach: #ffd0a6;
-  --red: #ff6b4a;
+  --red: #e0e3fe;
+  --display: var(--font-display, "Unbounded"), system-ui, sans-serif;
   --ease: cubic-bezier(0.22, 1, 0.36, 1);
   --spring: cubic-bezier(0.34, 1.56, 0.64, 1);
   --edge: 20px;
-  --peaks: 330px;
 
   position: relative;
   isolation: isolate;
@@ -3198,7 +2477,7 @@ const CSS = `
   -webkit-font-smoothing: antialiased;
   -webkit-tap-highlight-color: transparent;
 }
-html:has(.zh) { background: #06202b; }
+html:has(.zh) { background: #00136b; }
 @media (hover: hover) {
   html:has(.zh) { scrollbar-gutter: stable; }
 }
@@ -3221,7 +2500,7 @@ html:has(.zh) { background: #06202b; }
   outline-offset: 3px;
 }
 /* Harflar muz rangida: ustidagi oq qor ajralib turadi */
-.zh h1 { color: #b4d8e2; font-weight: 800; }
+.zh h1 { color: #a8b5ee; font-weight: 800; }
 
 /* ---------- Qor ---------- */
 .zh-sky-snow { position: absolute; z-index: 5; inset: 0; overflow: hidden; pointer-events: none; }
@@ -3266,86 +2545,33 @@ html:has(.zh) { background: #06202b; }
 .zh-snow span + span { --w: 290px; --h: 410px; opacity: 0.28; animation-duration: 24s; }
 @keyframes zh-fall { to { transform: translate3d(var(--w), var(--h), 0); } }
 
-/* ---------- Manzara ---------- */
-.zh-scene {
-  position: absolute;
-  inset: 0;
-  overflow: hidden;
-  background: linear-gradient(#06202b, #12475a 34%, #3b828c 60%, #d3ab90 82%, #ffc79a 94%);
+/* ---------- Kristall va olti burchak (ikkala sahifada bir xil) ---------- */
+.zh { --hexa: polygon(25% 0, 75% 0, 100% 50%, 75% 100%, 25% 100%, 0 50%); }
+/* Yo‘nilgan muz: olti qirra, har biri yorug‘likni o‘zicha qaytaradi */
+.zh-facet { position: absolute; inset: 0; clip-path: var(--hexa); background: conic-gradient(from 30deg, #2c49c9 0 60deg, #2139ad 0 120deg, #1a2f96 0 180deg, #2640b8 0 240deg, #3a5ae0 0 300deg, #5577f2 0); }
+.zh-ledge { position: absolute; z-index: 2; top: 0; left: 25%; width: 50%; height: 30px; pointer-events: none; }
+.zh-crystal { position: absolute; top: 50%; left: 50%; width: var(--w); height: var(--w); margin: calc(var(--w) / -2) 0 0 calc(var(--w) / -2); pointer-events: none; }
+.zh-halo-ring { position: absolute; top: 50%; left: 50%; width: 100%; aspect-ratio: 1; margin: -50% 0 0 -50%; border-radius: 50%; background: radial-gradient(closest-side, transparent 60%, rgb(160 190 255 / 0.3) 92%, transparent); opacity: 0; pointer-events: none; animation: zh-shine 7s 2.6s cubic-bezier(0.3, 0.5, 0.4, 1) infinite; }
+@keyframes zh-shine { 0% { opacity: 0; transform: scale(0.7); } 18% { opacity: 1; } 70%, 100% { opacity: 0; transform: scale(2.7); } }
+.zh-sixfold { position: absolute; inset: 0; }
+@supports (animation-timeline: scroll()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .zh-sixfold { animation: zh-sixfold linear both; animation-timeline: scroll(root); animation-range: 0 110vh; }
+  }
 }
-.zh-stars { position: absolute; inset: 0; width: 100%; height: 70%; }
-.zh-layer {
-  position: absolute;
-  inset: auto 0 -1px;
-  height: var(--peaks);
-  will-change: transform;
-}
-.zh-layer svg {
-  display: block;
-  width: 100%;
-  height: 100%;
-  overflow: visible;
-  animation: zh-hill 1.7s var(--ease) both;
-}
-.zh-mid svg { animation-delay: 0.07s; }
-.zh-near svg { animation-delay: 0.14s; }
-.zh-front svg { animation-delay: 0.21s; }
-@keyframes zh-hill { from { transform: translateY(70%); } }
-/* Tog‘lar orasidagi tuman */
-.zh-mist {
-  position: absolute;
-  left: -30%;
-  bottom: calc(var(--peaks) * 0.14);
-  width: 160%;
-  height: calc(var(--peaks) * 0.44);
-  background: radial-gradient(closest-side, rgb(255 226 200 / 0.62), rgb(255 226 200 / 0) 100%);
-  animation: zh-mist 16s ease-in-out infinite alternate;
-  will-change: transform;
-}
-@keyframes zh-mist {
-  from { transform: translateX(-9%); }
-  to { transform: translateX(9%); }
-}
+@keyframes zh-sixfold { to { transform: rotate(60deg) scale(1.2); } }
 
-@media (min-width: 600px) { .zh { --peaks: 420px; --edge: 28px; } }
-@media (min-width: 1500px) { .zh { --peaks: 520px; } }
-@media (orientation: landscape) and (max-height: 500px) {
-  .zh { --peaks: 220px; --edge: max(20px, env(safe-area-inset-left)); }
-}
-
-html:has(.zh-lightbox[open]) { overflow: hidden; }
-
-/* ---------- Osmon ---------- */
-.zh-aurora {
-  position: absolute;
-  left: -25%;
-  top: -3%;
-  width: 150%;
-  height: 46%;
-  opacity: 0.75;
-  animation: zh-aurora 19s ease-in-out infinite alternate;
-  will-change: transform, opacity;
-}
-.zh-aurora + .zh-aurora { top: 11%; height: 36%; animation-duration: 27s; animation-direction: alternate-reverse; }
-.zh .zh-aurora svg { display: block; width: 100%; height: 100%; filter: blur(7px); animation: none; }
-@keyframes zh-aurora {
-  from { opacity: 0.35; transform: translate(-9%, 3%) rotate(-7deg) scaleY(0.8); }
-  50% { opacity: 0.9; }
-  to { opacity: 0.55; transform: translate(9%, -3%) rotate(-3deg) scaleY(1.15); }
-}
-
-/* Muz harflar: tepasi yorug‘, pasti ko‘kimtir */
 .zh-ice, .zh h1 > span {
   position: relative;
   color: transparent;
-  background: linear-gradient(#e9f8fb 8%, #a9d6e3 52%, #6fb0c4 92%);
+  background: linear-gradient(#e6ebfe 8%, #9cacf0 52%, #5a72db 92%);
   -webkit-background-clip: text;
   background-clip: text;
 }
-.zh h1 > span { padding: 0 0.06em 0.16em 0; margin-bottom: -0.16em; }
+@media (min-width: 600px) { .zh { --edge: 28px; } }
+@media (orientation: landscape) and (max-height: 500px) { .zh { --edge: max(20px, env(safe-area-inset-left)); } }
 
 /* ---------- Umumiy ---------- */
-.zm { --peaks: 300px; }
 .zm b { font-weight: 700; }
 .zm h2 {
   font-size: clamp(1.9rem, 7.6vw, 3.4rem);
@@ -3363,7 +2589,6 @@ html:has(.zh-lightbox[open]) { overflow: hidden; }
   color: var(--ground);
   font-weight: 600;
   white-space: nowrap;
-  box-shadow: inset 0 1.5px 0 rgb(255 255 255 / 0.55), inset 0 -10px 18px -10px rgb(150 40 20 / 0.35), 0 16px 30px -14px rgb(0 8 14 / 0.9);
   transition: transform 0.45s var(--spring);
 }
 .zm :is(.zm-back, .zm-write):active { transform: scale(0.95); transition-duration: 0.08s; }
@@ -3372,120 +2597,50 @@ html:has(.zh-lightbox[open]) { overflow: hidden; }
   align-self: flex-start;
   height: 50px;
   padding: 0 22px 0 16px;
-  border-radius: 25px;
-  background: linear-gradient(#ffe3ca, var(--peach) 60%);
+  border-radius: 17px;
+  color: #10207a;
+  background: #e5e7fe;
 }
 .zm .zm-write {
   width: min(100%, 340px);
   height: 60px;
   margin-inline: auto;
   border-radius: 30px;
-  background: linear-gradient(#ff8a68, var(--red) 60%);
+  color: #10207a;
+  background: #e5e7fe;
   font-size: 1.06rem;
-}
-.zm-age li, .zm-pitch {
-  position: relative;
-  background: linear-gradient(168deg, #22616f, #13404d 46%, #0d3340);
-  box-shadow: inset 0 0 0 1px rgb(214 238 243 / 0.12), inset 0 1px 0 rgb(255 255 255 / 0.28), 0 28px 50px -26px rgb(0 8 14 / 0.9);
 }
 
 /* ---------- Bosh qism: yosh ---------- */
-.zm-hero {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  min-height: min(100svh, 1100px);
-  padding: max(28px, env(safe-area-inset-top)) var(--edge) 0;
-  overflow: clip;
-}
-.zm .zh-scene { background: linear-gradient(#041821, #0f3f51 42%, #2f7480 66%, #c79d86 86%, #f3b88f 96%); }
-.zm .zh-near, .zm .zh-front { display: none; }
-.zm .zh-far { opacity: 0.6; }
-.zm .zh-aurora { top: -6%; height: 32%; }
-.zm .zh-aurora + .zh-aurora { top: -4%; height: 26%; }
-.zm .zh-aurora svg { opacity: 0.72; }
-.zm .zh-scene::after {
-  content: "";
-  position: absolute;
-  inset: auto 0 0;
-  height: 130px;
-  background: linear-gradient(transparent, var(--ground) 92%);
-}
-.zm-intro {
-  position: relative;
-  z-index: 2;
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  width: 100%;
-  padding-block: 26px 22px;
-}
-.zm h1 { font-size: min(8.7vw, 5.4svh, 4rem); line-height: 1.05; letter-spacing: -0.045em; white-space: nowrap; }
+.zm { --glow: #3f63f0; --core: min(58vw, 31svh, 480px); }
+.zm-hero { position: relative; display: flex; flex-direction: column; align-items: center; min-height: max(100svh, 660px); padding: max(24px, env(safe-area-inset-top)) var(--edge) 40px; overflow: clip; background: radial-gradient(90vmax 70vmax at 50% 42%, var(--glow), rgb(63 99 240 / 0) 100%), linear-gradient(#0d1b6d, var(--ground)); }
+.zm-hero::after { content: ""; position: absolute; inset: auto 0 0; height: 90px; background: linear-gradient(transparent, var(--ground)); pointer-events: none; }
+.zm-intro { position: relative; z-index: 2; flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: calc(var(--core) * 0.36); width: 100%; padding-top: 22px; }
+.zm h1 { font-size: min(8.4vw, 5.6svh, 4.4rem); font-weight: 700; line-height: 1.1; letter-spacing: -0.045em; white-space: nowrap; }
 .zm h1 > span { display: block; animation: zm-in 1.1s 0.15s var(--ease) both; }
 @keyframes zm-in { from { opacity: 0; transform: translateY(50px); } }
-.zm-age { width: min(100%, 620px); }
-.zm-years {
-  display: flex;
-  align-items: baseline;
-  justify-content: center;
-  gap: 0.09em;
-  font-size: min(46vw, 25svh, 17rem);
-  font-weight: 800;
-  line-height: 0.96;
-  letter-spacing: -0.055em;
-  animation: zm-in 1.2s 0.3s var(--ease) both;
-}
-.zm-years .zh-ice { padding: 0.02em 0.06em 0.02em 0.02em; background-image: linear-gradient(#fff3e2 10%, #ffd0a6 55%, #ff9a78 95%); }
-.zm-years > span:last-child { font-size: 0.27em; letter-spacing: -0.04em; }
-.zm-age ul { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; margin-top: 20px; animation: zm-in 1.2s 0.45s var(--ease) both; }
-.zm-age li {
-  display: grid;
-  justify-items: center;
-  padding: 11px 0 9px;
-  border-radius: 20px;
-  color: var(--mist);
-  font-size: clamp(0.75rem, 3.2vw, 0.94rem);
-  line-height: 1.3;
-}
-.zm-roll { display: flex; color: var(--snow); font-size: clamp(1.6rem, 7.4vw, 2.7rem); line-height: 1.15; }
-.zm-digit { position: relative; display: block; width: 0.63em; height: 1.15em; overflow: hidden; text-align: center; }
+.zm-age { display: grid; justify-items: center; width: min(100%, 560px); }
+.zm-core { position: relative; width: var(--core); }
+.zm-core-sky { position: absolute; inset: 0; }
+.zm-core .zh-crystal { width: 185%; height: auto; aspect-ratio: 1; margin: -92.5% 0 0 -92.5%; }
+.zm-core-in { position: relative; display: grid; place-items: center; aspect-ratio: 1 / 0.866; animation: zm-core-in 1.5s var(--ease) both; }
+@keyframes zm-core-in { from { opacity: 0; transform: scale(0.4) rotate(-60deg); } }
+.zm-core-in > svg { position: absolute; inset: 0; width: 100%; height: 100%; fill: none; stroke: #16288c; stroke-width: 7; }
+.zm-core-year { stroke: #fff; stroke-linecap: round; stroke-dasharray: var(--share) 2; animation: zm-core-year 2.4s 0.9s var(--ease) backwards; }
+@keyframes zm-core-year { from { stroke-dasharray: 0 2; } }
+.zm-years { position: relative; display: grid; justify-items: center; font-family: var(--display); font-size: calc(var(--core) * 0.39); font-weight: 700; line-height: 0.95; letter-spacing: -0.06em; }
+.zm-years .zh-ice { padding: 0.02em 0.06em 0 0.02em; background-image: linear-gradient(#e6eeff 10%, #b3c8ff 90%); }
+.zm-years > span:last-child { font-size: 0.24em; line-height: 1.3; letter-spacing: -0.03em; }
+.zm-age ul { position: relative; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); width: 100%; margin-top: calc(var(--core) * 0.42); animation: zm-in 1.2s 0.45s var(--ease) both; }
+.zm-age li { display: grid; justify-items: center; font-size: clamp(0.78rem, 3.3vw, 1rem); line-height: 1.3; }
+.zm-roll { display: flex; font-family: var(--display); font-size: clamp(1.35rem, 6.8vw, 2.7rem); font-weight: 600; line-height: 1.15; }
+.zm-digit { position: relative; display: block; width: 0.86em; height: 1.15em; overflow: hidden; text-align: center; }
 .zm-digit b { position: absolute; inset: 0; animation: zm-roll-in 0.5s var(--ease); }
 .zm-digit .zm-digit-old { opacity: 0; animation: zm-roll-out 0.5s var(--ease); }
 @keyframes zm-roll-in { from { opacity: 0; transform: translateY(-85%); } }
-@keyframes zm-roll-out {
-  from { opacity: 1; transform: none; }
-  to { opacity: 0; transform: translateY(85%); }
-}
-
-/* ---------- Cho‘qqiga yo‘l ---------- */
-.zm-climb {
-  position: relative;
-  z-index: 1;
-  flex: none;
-  width: min(100%, 58svh, 640px);
-  aspect-ratio: 2;
-  animation: zm-rise 1.5s var(--ease) both;
-}
-@keyframes zm-rise { from { transform: translateY(60%); } }
-.zm-climb > svg { position: absolute; inset: 0; overflow: visible; }
-.zm-trail { fill: none; stroke: var(--red); stroke-width: 3.2; stroke-linecap: round; stroke-dasharray: 0.1 8; opacity: 0.6; }
-.zm-trail-done { stroke-dasharray: none; opacity: 1; }
-.zm-flag { transform-box: fill-box; transform-origin: 0 50%; }
-.zm-flight { position: absolute; inset: 0; pointer-events: none; will-change: transform; }
-.zm-bird { position: absolute; left: -24px; top: -46px; width: 48px; transform: scaleX(-1); }
-.zm-left {
-  position: absolute;
-  z-index: 2;
-  bottom: 9%;
-  left: 50%;
-  width: max-content;
-  transform: translateX(-50%);
-  font-size: 1rem;
-}
-.zm-left b { font-size: 1.3em; letter-spacing: -0.03em; }
+@keyframes zm-roll-out { from { opacity: 1; transform: none; } to { opacity: 0; transform: translateY(85%); } }
+.zm-left { position: relative; margin-top: 18px; }
+.zm-left b { font-size: 1.25em; }
 
 /* ---------- Bo‘limlar ---------- */
 .zm-body {
@@ -3500,7 +2655,7 @@ html:has(.zh-lightbox[open]) { overflow: hidden; }
 }
 /* ---------- Paxtaobod ---------- */
 .zm-body > section, .zm-village, .zm-project, .zm-dawn { position: relative; z-index: 2; }
-.zm-village { padding-top: 64px; background: linear-gradient(var(--ground), #0e3c4b 62%, var(--ground)); }
+.zm-village { padding-top: 64px; background: linear-gradient(var(--ground), #051c86 62%, var(--ground)); }
 .zm .zm-village > p {
   width: min(100% - var(--edge) * 2, 25em);
   margin-inline: auto;
@@ -3531,7 +2686,7 @@ html:has(.zh-lightbox[open]) { overflow: hidden; }
   border-radius: 22px;
   color: var(--ground);
   background: linear-gradient(#ffe6d0, var(--peach) 70%);
-  box-shadow: inset 0 0 0 5px var(--peach), inset 0 0 0 7px rgb(10 38 48 / 0.75), 0 24px 40px -18px rgb(0 8 14 / 0.9);
+  box-shadow: inset 0 0 0 5px var(--peach), inset 0 0 0 7px rgb(6 24 108 / 0.75), 0 24px 40px -18px rgb(0 12 80 / 0.9);
   transform: translateX(-50%);
 }
 .zm-board b { font-size: clamp(1.8rem, 8.4vw, 2.7rem); font-weight: 800; line-height: 1.12; letter-spacing: -0.045em; }
@@ -3557,7 +2712,7 @@ html:has(.zh-lightbox[open]) { overflow: hidden; }
   z-index: 0;
   inset: auto 0 0;
   height: 130px;
-  background: linear-gradient(rgb(10 38 48 / 0), var(--ground));
+  background: linear-gradient(rgb(6 24 108 / 0), var(--ground));
   pointer-events: none;
 }
 .zm-project-in { display: grid; justify-items: center; width: min(1120px, 100%); margin-inline: auto; padding-inline: var(--edge); }
@@ -3576,8 +2731,8 @@ html:has(.zh-lightbox[open]) { overflow: hidden; }
   display: flex;
   flex-direction: column;
   border-radius: 24px 24px 14px 14px;
-  background: linear-gradient(168deg, #22616f, #13404d 60%);
-  box-shadow: inset 0 0 0 1px rgb(214 238 243 / 0.2), inset 0 1px 0 rgb(255 255 255 / 0.35), 0 0 70px -6px rgb(97 160 251 / 0.5);
+  background: linear-gradient(168deg, #1531a0, #0b2285 60%);
+  box-shadow: inset 0 0 0 1px rgb(209 217 248 / 0.2), inset 0 1px 0 rgb(255 255 255 / 0.35), 0 0 70px -6px rgb(93 113 255 / 0.5);
   transition: transform 0.5s var(--spring);
 }
 .zm .zm-window:active { transform: scale(0.98); transition-duration: 0.08s; }
@@ -3591,7 +2746,7 @@ html:has(.zh-lightbox[open]) { overflow: hidden; }
   margin-left: 6px;
   padding: 3px 12px;
   border-radius: 14px;
-  background: rgb(5 24 32 / 0.6);
+  background: rgb(1 18 97 / 0.6);
   font-size: 0.95rem;
   text-align: center;
   white-space: nowrap;
@@ -3605,13 +2760,13 @@ html:has(.zh-lightbox[open]) { overflow: hidden; }
   align-items: center;
   gap: 8px;
   padding: 8px 12px;
-  background: #06202b;
+  background: #00136b;
   color: var(--mist);
   font-size: 0.92rem;
   line-height: 1.3;
 }
-.zm-made b { color: #a8ecff; font-size: 1.15rem; letter-spacing: -0.03em; }
-.zm .zm-atom { width: 26px; height: 26px; color: #61dafb; animation: zm-spin 16s linear infinite; will-change: transform; }
+.zm-made b { color: #aabafd; font-size: 1.15rem; letter-spacing: -0.03em; }
+.zm .zm-atom { width: 26px; height: 26px; color: #5d7cff; animation: zm-spin 16s linear infinite; will-change: transform; }
 @keyframes zm-spin { to { transform: rotate(360deg); } }
 .zm-flash { position: absolute; inset: 0; background: #ffe3b3; opacity: 0; }
 .zm-open {
@@ -3662,7 +2817,7 @@ html:has(.zh-lightbox[open]) { overflow: hidden; }
   height: 26px;
   border-radius: 50%;
   background: #fff;
-  box-shadow: 0 0 0 6px rgb(97 218 251 / 0.4), 0 0 34px 12px rgb(97 218 251 / 0.75);
+  box-shadow: 0 0 0 6px rgb(93 124 255 / 0.4), 0 0 34px 12px rgb(93 124 255 / 0.75);
 }
 .zm-project[data-step="up"] .zm-packet::before { box-shadow: 0 0 0 6px rgb(255 208 122 / 0.45), 0 0 34px 12px rgb(255 190 100 / 0.8); }
 .zm-demo { position: relative; z-index: 1; display: grid; justify-items: center; gap: 16px; width: 100%; padding-block: 6px 130px; text-align: center; }
@@ -3672,9 +2827,9 @@ html:has(.zh-lightbox[open]) { overflow: hidden; }
   height: 58px;
   padding: 0 34px;
   border-radius: 29px;
-  color: #06202b;
-  background: linear-gradient(#a6eefb, #4cc9e2 65%);
-  box-shadow: inset 0 1.5px 0 rgb(255 255 255 / 0.7), 0 16px 30px -14px rgb(0 8 14 / 0.9);
+  color: #00136b;
+  background: #e5e7fe;
+  box-shadow: 0 16px 30px -14px rgb(0 12 80 / 0.9);
   font-size: 1.1rem;
   font-weight: 700;
   transition: transform 0.45s var(--spring), opacity 0.3s;
@@ -3685,14 +2840,14 @@ html:has(.zh-lightbox[open]) { overflow: hidden; }
 /* ---------- Mehmonlar oynasi ---------- */
 .zm-guests { display: grid; justify-items: center; text-align: center; }
 .zm .zm-guests-lead { max-width: 28em; margin-top: 16px; color: var(--mist); font-size: 1.12rem; text-wrap: balance; }
-.zm-big { position: relative; width: 100%; margin-top: 44px; padding: 13px 13px 15px; border-radius: 28px 28px 10px 10px; background: linear-gradient(100deg, #ffe3ca, #ffd0a6 45%, #e0a273); box-shadow: 0 0 110px 6px rgb(255 168 92 / 0.26), 0 34px 54px -28px rgb(0 8 14 / 0.95); scroll-margin: 20px; }
+.zm-big { position: relative; width: 100%; margin-top: 44px; padding: 13px 13px 15px; border-radius: 28px 28px 10px 10px; background: linear-gradient(100deg, #ffe3ca, #ffd0a6 45%, #e0a273); box-shadow: 0 0 110px 6px rgb(255 168 92 / 0.26), 0 34px 54px -28px rgb(0 12 80 / 0.95); scroll-margin: 20px; }
 .zm-big-glass { position: relative; overflow: hidden; aspect-ratio: 4 / 5; width: 100%; max-height: 72svh; border-radius: 17px 17px 4px 4px; background: linear-gradient(#ffe9a8, #ffc061 38%, #ff8a4f 72%, #e2564a); box-shadow: 0 0 0 3px #a9683f; }
 .zm-big-sun { position: absolute; top: 50%; left: 50%; width: 110%; aspect-ratio: 1; margin: -55% 0 0 -55%; background: radial-gradient(closest-side, #fffbe6, rgb(255 244 200 / 0.7) 40%, transparent); animation: zm-big-sun 9s ease-in-out infinite alternate; }
 @keyframes zm-big-sun { from { transform: translate(-12%, 8%); } to { transform: translate(12%, -8%); } }
 .zm-big canvas:not(.zh-cap) { position: absolute; inset: 0; width: 100%; height: 100%; }
 .zm-big[data-mode="draw"] canvas:not(.zh-cap) { touch-action: none; cursor: crosshair; }
 .zm-big-glass::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 8px 18px -6px rgb(40 20 12 / 0.6); background: linear-gradient(116deg, transparent 20%, rgb(255 255 255 / 0.1) 20% 30%, transparent 30% 34%, rgb(255 255 255 / 0.07) 34% 37%, transparent 37%); pointer-events: none; }
-.zm .zm-big-name, .zm .zm-big-hint { position: absolute; z-index: 1; inset: auto 12px 16px; width: fit-content; max-width: calc(100% - 24px); margin-inline: auto; padding: 9px 20px 10px; border-radius: 24px; color: var(--snow); background: rgb(6 32 43 / 0.84); font-size: 1.06rem; font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; pointer-events: none; }
+.zm .zm-big-name, .zm .zm-big-hint { position: absolute; z-index: 1; inset: auto 12px 16px; width: fit-content; max-width: calc(100% - 24px); margin-inline: auto; padding: 9px 20px 10px; border-radius: 24px; color: var(--snow); background: rgb(0 19 107 / 0.84); font-size: 1.06rem; font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; pointer-events: none; }
 .zm-big-name { animation: zm-big-name 0.8s 1.5s var(--spring) both; }
 @keyframes zm-big-name { from { opacity: 0; transform: translateY(24px) scale(0.85); } }
 .zm .zm-big-hint { inset: 50% 12px auto; transform: translateY(-50%); animation: zm-big-hint 1.4s ease-in-out infinite alternate; }
@@ -3701,7 +2856,7 @@ html:has(.zh-lightbox[open]) { overflow: hidden; }
 .zm-studio { display: grid; justify-items: center; }
 .zm-easel { display: grid; justify-items: center; align-content: start; gap: 14px; width: min(100%, 460px); min-height: 100px; margin-top: 40px; }
 .zm-tools { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
-.zm .zm-tool { display: inline-flex; align-items: center; gap: 7px; height: 58px; padding: 0 18px; border-radius: 29px; background: rgb(214 238 243 / 0.13); font-size: 1rem; font-weight: 600; transition: transform 0.45s var(--spring), opacity 0.25s; }
+.zm .zm-tool { display: inline-flex; align-items: center; gap: 7px; height: 58px; padding: 0 18px; border-radius: 29px; background: rgb(209 217 248 / 0.13); font-size: 1rem; font-weight: 600; transition: transform 0.45s var(--spring), opacity 0.25s; }
 .zm .zm-tool:active { transform: scale(0.95); }
 @media (max-width: 479px) { .zm-tools { gap: 8px; } .zm .zm-tools .zm-tool { padding: 0 14px; } .zm .zm-tools .zm-send { padding: 0 22px; } }
 .zm .zm-easel button:disabled { opacity: 0.42; cursor: default; }
@@ -3709,12 +2864,12 @@ html:has(.zh-lightbox[open]) { overflow: hidden; }
 .zm-sign { display: grid; gap: 12px; width: 100%; text-align: left; animation: zm-verse 0.6s var(--ease); }
 .zm-sign label, .zm-sign > span { font-size: 1.06rem; font-weight: 600; }
 .zm-sign > span { margin-top: 8px; }
-.zm-sign input { width: 100%; height: 58px; padding: 0 20px; border: 2px solid rgb(214 238 243 / 0.3); border-radius: 18px; color: var(--snow); background: rgb(3 20 28 / 0.55); font: inherit; font-size: 1.15rem; font-weight: 500; scroll-margin: 90px; }
+.zm-sign input { width: 100%; height: 58px; padding: 0 20px; border: 2px solid rgb(209 217 248 / 0.3); border-radius: 18px; color: var(--snow); background: rgb(0 16 93 / 0.55); font: inherit; font-size: 1.15rem; font-weight: 500; scroll-margin: 90px; }
 .zm-sign input::placeholder { color: var(--mist); }
-.zm-sign input:focus { border-color: #a6eefb; outline: none; }
+.zm-sign input:focus { border-color: #a4b6fd; outline: none; }
 .zm-sign input[aria-invalid="true"] { border-color: #ff9a78; }
 .zm-kinds { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
-.zm .zm-kinds button { height: 48px; border-radius: 24px; background: rgb(214 238 243 / 0.12); font-weight: 500; transition: transform 0.45s var(--spring), background-color 0.25s, color 0.25s; }
+.zm .zm-kinds button { height: 48px; border-radius: 24px; background: rgb(209 217 248 / 0.12); font-weight: 500; transition: transform 0.45s var(--spring), background-color 0.25s, color 0.25s; }
 .zm .zm-kinds button:active { transform: scale(0.95); }
 .zm .zm-kinds [aria-pressed="true"] { color: var(--ground); background: #ffdc9c; font-weight: 600; }
 .zm .zm-preview { margin-top: 10px; color: #ffdc9c; font-family: "Unbounded", sans-serif; font-size: clamp(1.1rem, 5vw, 1.4rem); font-weight: 700; line-height: 1.3; letter-spacing: -0.03em; text-align: center; overflow-wrap: anywhere; }
@@ -3722,7 +2877,7 @@ html:has(.zh-lightbox[open]) { overflow: hidden; }
 .zm-problem:empty { display: none; }
 /* Chizish paytida: butun ekran */
 html:has(.zm-studio[data-open="true"]) { overflow: hidden; overscroll-behavior: none; }
-.zm-studio[data-open="true"] { position: fixed; z-index: 60; inset: 0; display: flex; flex-direction: column; align-items: center; gap: 14px; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; padding: calc(12px + env(safe-area-inset-top)) 12px calc(14px + env(safe-area-inset-bottom)); border: 0; overflow: hidden; overscroll-behavior: none; color: var(--snow); background: radial-gradient(110% 60% at 50% 40%, #3a2a2c, #0a2630 70%, #051820); text-align: center; animation: zm-studio 0.35s ease-out; }
+.zm-studio[data-open="true"] { position: fixed; z-index: 60; inset: 0; display: flex; flex-direction: column; align-items: center; gap: 14px; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; padding: calc(12px + env(safe-area-inset-top)) 12px calc(14px + env(safe-area-inset-bottom)); border: 0; overflow: hidden; overscroll-behavior: none; color: var(--snow); background: radial-gradient(110% 60% at 50% 40%, #3a2a2c, #06186c 70%, #011261); text-align: center; animation: zm-studio 0.35s ease-out; }
 @keyframes zm-studio { from { opacity: 0; } }
 [data-open="true"] .zm-big { flex: 1; display: flex; width: 100%; min-height: 0; margin: 0; padding: 10px; border-radius: 26px; animation: zm-wide 0.55s var(--ease); }
 @keyframes zm-wide { from { transform: scale(0.86); } }
@@ -3733,16 +2888,16 @@ html:has(.zm-studio[data-open="true"]) { overflow: hidden; overscroll-behavior: 
 .zm-studio[data-mode="sign"] { overflow-y: auto; }
 .zm-studio[data-mode="sign"] .zm-big { display: none; }
 .zm-studio[data-mode="sign"] .zm-easel { margin: auto; }
-.zm-sign .zm-mine { justify-self: center; width: min(46vw, 27svh, 210px); aspect-ratio: 1; border: 7px solid #ffd0a6; border-radius: 22px; background: radial-gradient(circle at 50% 42%, #2c6577 10%, #4a8799 62%, #a9d0dc); box-shadow: 0 0 60px rgb(255 168 92 / 0.3); }
+.zm-sign .zm-mine { justify-self: center; width: min(46vw, 27svh, 210px); aspect-ratio: 1; border: 7px solid #ffd0a6; border-radius: 22px; background: radial-gradient(circle at 50% 42%, #1f38a5 10%, #3650c0 62%, #9caae9); box-shadow: 0 0 60px rgb(255 168 92 / 0.3); }
 .zm-mine path { fill: none; stroke: #ffe2a0; stroke-width: 6.5; stroke-linecap: round; stroke-linejoin: round; }
 /* Hamma izlar: bitta derazaning ko‘zlari */
-.zm-traces { display: grid; grid-template-columns: repeat(2, 1fr); gap: 9px; width: 100%; margin-top: 34px; padding: 11px; border-radius: 24px 24px 12px 12px; background: linear-gradient(100deg, #ffe3ca, #ffd0a6 45%, #e0a273); box-shadow: 0 0 80px 2px rgb(255 168 92 / 0.18), 0 30px 50px -28px rgb(0 8 14 / 0.9); }
-.zm .zm-trace { position: relative; overflow: hidden; display: flex; flex-direction: column; min-width: 0; border-radius: 13px; background: radial-gradient(circle at 50% 42%, #2c6577 10%, #4a8799 62%, #a9d0dc); box-shadow: 0 0 0 2px #a9683f; }
+.zm-traces { display: grid; grid-template-columns: repeat(2, 1fr); gap: 9px; width: 100%; margin-top: 34px; padding: 11px; border-radius: 24px 24px 12px 12px; background: linear-gradient(100deg, #ffe3ca, #ffd0a6 45%, #e0a273); box-shadow: 0 0 80px 2px rgb(255 168 92 / 0.18), 0 30px 50px -28px rgb(0 12 80 / 0.9); }
+.zm .zm-trace { position: relative; overflow: hidden; display: flex; flex-direction: column; min-width: 0; border-radius: 13px; background: radial-gradient(circle at 50% 42%, #1f38a5 10%, #3650c0 62%, #9caae9); box-shadow: 0 0 0 2px #a9683f; }
 .zm-trace svg { display: block; width: 100%; height: auto; aspect-ratio: 1; transition: transform 0.5s var(--spring); }
 .zm-trace:active svg { transform: scale(0.94); }
 .zm-trace path { fill: none; stroke: #ffe2a0; stroke-width: 6.5; stroke-linecap: round; stroke-linejoin: round; }
 .zm-trace .zm-trace-wet { stroke: #ff9a52; stroke-width: 12; opacity: 0.4; }
-.zm-trace > span { display: grid; flex: 1; place-items: center; min-height: 52px; padding: 7px 10px 8px; background: #0a2630; font-size: 0.94rem; font-weight: 500; line-height: 1.3; overflow-wrap: anywhere; }
+.zm-trace > span { display: grid; flex: 1; place-items: center; min-height: 52px; padding: 7px 10px 8px; background: #06186c; font-size: 0.94rem; font-weight: 500; line-height: 1.3; overflow-wrap: anywhere; }
 .zm .zm-guests-note { margin-top: 26px; color: var(--mist); }
 .zm .zm-guests-note button { color: var(--snow); text-decoration: underline; text-underline-offset: 4px; }
 .zm .zm-older { margin-top: 24px; }
@@ -3758,7 +2913,7 @@ html:has(.zm-studio[data-open="true"]) { overflow: hidden; overscroll-behavior: 
   height: 680px;
   padding: 150px var(--edge) 0;
   overflow: clip;
-  background: linear-gradient(var(--ground), #14475a 28%, #4b8893 48%, #e0a88c 68%, #ffd3a4 82%);
+  background: linear-gradient(var(--ground), #092291 28%, #3852ba 48%, #e0a88c 68%, #ffd3a4 82%);
 }
 .zm-dawn > svg { position: absolute; z-index: -1; inset: auto 0 -1px; width: 100%; height: 330px; }
 .zm-dawn h2 { text-align: center; }
@@ -3777,56 +2932,28 @@ html:has(.zm-studio[data-open="true"]) { overflow: hidden; overscroll-behavior: 
 /* Quyosh va tog‘lar surish bilan birga siljiydi (brauzer o‘zi, JavaScriptsiz) */
 @supports (animation-timeline: view()) {
   .zm-sunrise { animation: zm-sunrise linear both; animation-timeline: view(); animation-range: entry 20% contain 100%; }
-  .zm .zh-far { animation: zm-drift linear both; animation-timeline: scroll(); animation-range: 0 100vh; }
-  .zm .zh-aurora { animation-timeline: auto; }
 }
 @keyframes zm-sunrise { from { transform: translateY(190px); } }
-@keyframes zm-drift { to { transform: translateY(90px); } }
 
-/* ---------- Girlyanda ---------- */
-.zm-garland { display: flex; flex-wrap: wrap; row-gap: 40px; }
-.zm .zm-garland { margin: 34px calc(var(--edge) * -1) 0; }
-.zm-garland li { flex: 0 0 25%; position: relative; display: grid; justify-items: center; color: var(--mist); font-size: clamp(0.75rem, 3.2vw, 0.94rem); text-align: center; cursor: pointer; }
-.zm-garland li:nth-child(n + 5) { flex-basis: 33.333%; }
-.zm-garland li:nth-child(n + 5) .zm-ball { width: min(26vw, 124px); }
-.zm-garland li > b { margin-top: 12px; color: var(--snow); font-size: 1.12rem; line-height: 1.3; }
-.zm-wire { position: absolute; top: 0; left: 0; width: 100%; height: 34px; }
-.zm-wire path { fill: none; stroke: #6d9aa6; stroke-width: 2.5; vector-effect: non-scaling-stroke; }
-.zm-toy { position: relative; z-index: 1; padding-top: 58px; transform-origin: 50% 26px; }
-.zm-toy::before {
-  content: "";
-  position: absolute;
-  top: 27px;
-  left: calc(50% - 1px);
-  width: 2px;
-  height: 26px;
-  background: #cfe3e8;
-}
-.zm-ball {
-  position: relative;
-  display: grid;
-  place-items: center;
-  width: min(20.5vw, 124px);
-  aspect-ratio: 1;
-  border-radius: 50%;
-  background:
-    radial-gradient(circle at 32% 24%, rgb(255 255 255 / 0.75), rgb(255 255 255 / 0) 26%),
-    radial-gradient(circle at 50% 42%, transparent 48%, rgb(0 14 24 / 0.42) 100%),
-    var(--tone);
-  box-shadow: 0 22px 26px -14px rgb(0 8 14 / 0.85);
-}
-.zm-ball::before {
-  content: "";
-  position: absolute;
-  top: -9px;
-  width: 24px;
-  height: 14px;
-  border-radius: 5px 5px 2px 2px;
-  background: linear-gradient(90deg, #ffe9b0, #dfa24d);
-}
-.zm-ball > svg { color: #fff; width: 46%; height: 46%; }
-.zm-garland .zm-ball { transform: translateY(-46px) scale(0.3); opacity: 0; }
-.zm-garland[data-seen="true"] .zm-ball { transform: none; opacity: 1; transition: transform 0.9s calc(var(--n) * 0.09s) var(--spring), opacity 0.2s calc(var(--n) * 0.09s); }
+/* ---------- Dasturlash tillari ---------- */
+.zm-flower { --h: min(36.4vw, 210px); position: relative; width: calc(var(--h) * 2.5); height: calc(var(--h) * 2.598); }
+.zm .zm-flower { margin: 38px 50% 0; transform: translateX(-50%); }
+.zm-flower li { position: absolute; left: calc(var(--x) * var(--h)); top: calc(var(--y) * var(--h)); display: grid; align-content: center; justify-items: center; width: var(--h); height: calc(var(--h) * 0.866); text-align: center; cursor: pointer; opacity: 0; transform: scale(0.2) rotate(-60deg); }
+.zm-flower[data-seen="true"] li { opacity: 1; transform: none; transition: transform 1s calc(var(--n) * 0.09s) var(--spring), opacity 0.25s calc(var(--n) * 0.09s); }
+.zm-petal { position: absolute; z-index: -1; inset: 2.2%; clip-path: var(--hexa); background: conic-gradient(from 30deg, rgb(255 255 255 / 0.12) 0 60deg, rgb(4 10 50 / 0.1) 0 120deg, rgb(4 10 50 / 0.3) 0 180deg, rgb(4 10 50 / 0.16) 0 240deg, rgb(255 255 255 / 0.1) 0 300deg, rgb(255 255 255 / 0.26) 0), var(--tone); }
+.zm-flower li > svg { width: 27%; height: auto; margin-bottom: 4px; }
+.zm-flower li > b { font-size: clamp(0.98rem, 4.2vw, 1.4rem); line-height: 1.25; }
+.zm-flower li > svg ~ span:not(.zh-ledge) { font-size: clamp(0.7rem, 2.9vw, 0.95rem); line-height: 1.3; }
+
+/* ---------- O‘z qor parchangiz ---------- */
+.zm-sprout { display: grid; justify-items: center; gap: 30px; text-align: center; }
+.zm .zm-sprout p { max-width: 24em; margin: 14px auto 0; color: var(--mist); font-size: 1.12rem; text-wrap: pretty; }
+.zm .zm-sprout button { position: relative; width: min(88vw, 72svh, 620px); aspect-ratio: 1; border-radius: 50%; background: radial-gradient(closest-side, #4a6cf5, rgb(74 108 245 / 0)); transition: transform 0.45s var(--spring); }
+.zm .zm-sprout button:active { transform: scale(0.95); transition-duration: 0.08s; }
+.zm-sprout-one { --w: 100%; position: absolute; inset: 0; pointer-events: none; }
+.zm-sprout-one .zh-crystal { inset: 0; margin: 0; }
+.zm-sprout-one[data-old="true"] { opacity: 0; animation: zm-melt 1.5s cubic-bezier(0.5, 0, 0.9, 0.6); }
+@keyframes zm-melt { from { opacity: 1; transform: none; } to { opacity: 0; transform: translateY(85%) rotate(80deg) scale(0.35); } }
 
 /* ---------- Muzlagan oyna ---------- */
 .zm-english { display: grid; gap: 40px; margin-top: 84px; }
@@ -3839,13 +2966,13 @@ html:has(.zm-studio[data-open="true"]) { overflow: hidden; overscroll-behavior: 
   padding: 13px 13px 15px;
   border-radius: 26px 26px 10px 10px;
   background: linear-gradient(100deg, #ffe3ca, #ffd0a6 45%, #e0a273);
-  box-shadow: 0 0 90px 4px rgb(255 168 92 / 0.24), 0 34px 54px -28px rgb(0 8 14 / 0.95);
+  box-shadow: 0 0 90px 4px rgb(255 168 92 / 0.24), 0 34px 54px -28px rgb(0 12 80 / 0.95);
 }
 .zm-pane { position: relative; overflow: hidden; aspect-ratio: 1.42; border-radius: 15px 15px 4px 4px; background: #c8643a; box-shadow: 0 0 0 3px #a9683f; }
 .zm-room { position: absolute; inset: 0; width: 100%; height: 100%; }
 .zm-pane canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: pan-y; cursor: grab; }
 .zm-pane::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 8px 16px -6px rgb(60 20 8 / 0.65); background: linear-gradient(116deg, transparent 22%, rgb(255 255 255 / 0.16) 22% 31%, transparent 31% 35%, rgb(255 255 255 / 0.1) 35% 38%, transparent 38%); pointer-events: none; }
-.zm-sill { position: absolute; inset: calc(100% - 4px) -9px auto; height: 20px; border-radius: 5px 5px 9px 9px; background: linear-gradient(#ffdcbb, #c98a5a); box-shadow: 0 16px 20px -10px rgb(0 8 14 / 0.8); }
+.zm-sill { position: absolute; inset: calc(100% - 4px) -9px auto; height: 20px; border-radius: 5px 5px 9px 9px; background: linear-gradient(#ffdcbb, #c98a5a); box-shadow: 0 16px 20px -10px rgb(0 12 80 / 0.8); }
 
 /* ---------- Salovat ---------- */
 @font-face {
@@ -3856,7 +2983,7 @@ html:has(.zm-studio[data-open="true"]) { overflow: hidden; overscroll-behavior: 
   unicode-range: U+0600-06FF, U+200C-200E, U+FB50-FDFF, U+FE70-FEFC;
 }
 /* Qor bu yerda yozuv ostidan o‘tadi: uchqun arabcha harf nuqtasiga o‘xshab qolmasin */
-.zm-salawat { position: relative; z-index: 6; overflow: hidden; padding: 70px var(--edge) 0; background: linear-gradient(transparent, #0b2d39 90px, #0d3f4d 46%, #17606c 82%); }
+.zm-salawat { position: relative; z-index: 6; overflow: hidden; padding: 70px var(--edge) 0; background: linear-gradient(transparent, #051975 90px, #031c88 46%, #0928a2 82%); }
 .zm-salawat-in { position: relative; z-index: 1; display: grid; gap: 34px; width: min(1160px, 100%); margin-inline: auto; }
 .zm-salawat-in > div { min-width: 0; }
 .zm-crescent { position: absolute; top: 46px; right: max(var(--edge), 50% - 560px); width: clamp(58px, 15vw, 96px); transform: rotate(-14deg); filter: drop-shadow(0 0 22px rgb(255 226 160 / 0.55)); }
@@ -3864,11 +2991,11 @@ html:has(.zm-studio[data-open="true"]) { overflow: hidden; overscroll-behavior: 
 .zm .zm-hadith { max-width: 27em; margin-top: 16px; color: var(--mist); font-size: 1.12rem; text-wrap: pretty; }
 .zm-hadith span { display: block; margin-top: 4px; font-size: 0.875rem; }
 .zm-picks { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 26px; }
-.zm .zm-picks button { height: 46px; padding: 0 18px; border-radius: 23px; color: var(--snow); background: rgb(214 238 243 / 0.12); font-size: 1rem; font-weight: 500; transition: transform 0.45s var(--spring), background-color 0.25s, color 0.25s; }
+.zm .zm-picks button { height: 46px; padding: 0 18px; border-radius: 23px; color: var(--snow); background: rgb(209 217 248 / 0.12); font-size: 1rem; font-weight: 500; transition: transform 0.45s var(--spring), background-color 0.25s, color 0.25s; }
 .zm .zm-picks button:active { transform: scale(0.95); }
 .zm .zm-picks [aria-pressed="true"] { color: var(--ground); background: #ffdc9c; font-weight: 600; }
 /* Salovat mehrob ichida turadi */
-.zm-verse { position: relative; margin-top: 30px; padding: clamp(50px, 14vw, 74px) clamp(14px, 4vw, 34px) 30px; border: 1.5px solid rgb(255 220 156 / 0.5); border-radius: 50% 50% 30px 30px / clamp(70px, 20vw, 120px) clamp(70px, 20vw, 120px) 30px 30px; background: radial-gradient(90% 60% at 50% 0, rgb(255 214 140 / 0.24), transparent), rgb(5 32 42 / 0.5); box-shadow: 0 0 0 7px rgb(255 220 156 / 0.07), 0 24px 44px -20px rgb(0 10 16 / 0.7); animation: zm-verse 0.7s var(--ease); }
+.zm-verse { position: relative; margin-top: 30px; padding: clamp(50px, 14vw, 74px) clamp(14px, 4vw, 34px) 30px; border: 1.5px solid rgb(255 220 156 / 0.5); border-radius: 50% 50% 30px 30px / clamp(70px, 20vw, 120px) clamp(70px, 20vw, 120px) 30px 30px; background: radial-gradient(90% 60% at 50% 0, rgb(255 214 140 / 0.24), transparent), rgb(0 19 106 / 0.5); box-shadow: 0 0 0 7px rgb(255 220 156 / 0.07), 0 24px 44px -20px rgb(0 13 81 / 0.7); animation: zm-verse 0.7s var(--ease); }
 @keyframes zm-verse { from { opacity: 0; transform: translateY(18px); } }
 .zm .zm-arab { color: #ffe3ae; font-family: "Amiri", "Noto Naskh Arabic", "Geeza Pro", "Traditional Arabic", serif; font-size: clamp(2.1rem, 9.4vw, 3.5rem); line-height: 1.85; text-align: center; text-wrap: balance; }
 .zm-verse[data-long="true"] .zm-arab { font-size: clamp(1.6rem, 6.9vw, 2.3rem); line-height: 2; }
@@ -3878,7 +3005,7 @@ html:has(.zm-studio[data-open="true"]) { overflow: hidden; overscroll-behavior: 
 .zm .zm-tasbih > button:first-of-type { position: relative; width: min(82vw, 350px); aspect-ratio: 1; border-radius: 50%; transition: transform 0.45s var(--spring); }
 .zm .zm-tasbih > button:first-of-type:active { transform: scale(0.97); transition-duration: 0.08s; }
 .zm-beads { position: absolute; inset: 0; transition: transform 0.5s var(--spring); }
-.zm-beads svg { display: block; width: 100%; height: 100%; filter: drop-shadow(0 8px 8px rgb(0 14 20 / 0.45)); }
+.zm-beads svg { display: block; width: 100%; height: 100%; filter: drop-shadow(0 8px 8px rgb(0 15 84 / 0.45)); }
 .zm-imam { position: absolute; top: 9%; left: 50%; width: 9%; margin-left: -4.5%; }
 .zm-count { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; padding-top: 12%; color: var(--mist); font-size: 1rem; line-height: 1.3; }
 .zm-count b { color: var(--snow); font-size: clamp(3.6rem, 19vw, 5.4rem); font-weight: 800; line-height: 1.05; letter-spacing: -0.06em; font-variant-numeric: tabular-nums; animation: zm-tick 0.4s var(--spring); }
@@ -3897,190 +3024,16 @@ html:has(.zm-studio[data-open="true"]) { overflow: hidden; overscroll-behavior: 
 .zm .zh-ground { z-index: 7; }
 .zm-madrasa { overflow: visible; position: relative; display: block; width: calc(100% + var(--edge) * 2); height: clamp(250px, 66vw, 400px); margin: 10px calc(var(--edge) * -1) -1px; }
 
-/* ---------- Futbol ---------- */
-.zm-keep { white-space: nowrap; }
-.zm-sport h2 { font-size: clamp(1.7rem, 9.4vw, 4.6rem); line-height: 1.04; }
-.zm-sport h2 .zh-ice { display: block; padding: 0.04em 0.05em 0.16em 0; background-image: linear-gradient(#fff3e2 10%, #ffd0a6 55%, #ff9a78 95%); }
-.zm .zm-sport > p { margin-top: 8px; color: var(--mist); font-size: 1.06rem; }
-.zm-pitch { margin-top: 44px; border-radius: 32px; }
-.zm-field {
-  --goal-x: 7%;
-  --goal-y: 29.5%;
-  --goal-h: 33%;
-  --ball: 12.5%;
-  position: relative;
-  overflow: hidden;
-  aspect-ratio: 1 / 1.06;
-  border-radius: 32px 32px 0 0;
-  background: linear-gradient(#06202b, #17586a 40%);
-  isolation: isolate;
-  user-select: none;
-  -webkit-user-select: none;
-}
-.zm-field > svg { position: absolute; inset: 0; width: 100%; height: 100%; }
-.zm-lamp { position: absolute; top: 5%; left: 6%; width: 40px; height: 14px; border-radius: 4px; background: #fffbe9; }
-.zm-lamp + .zm-lamp { left: auto; right: 6%; }
-.zm-lamp::before {
-  content: "";
-  position: absolute;
-  inset: -90px -110px;
-  background: radial-gradient(closest-side, rgb(255 246 214 / 0.55), rgb(255 246 214 / 0.12) 45%, transparent);
-}
-.zm-goal, .zm-frame { position: absolute; left: var(--goal-x); right: var(--goal-x); top: var(--goal-y); height: var(--goal-h); }
-.zm-goal { z-index: 1; }
-.zm-goal svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
-.zm-net { fill: none; stroke: rgb(255 255 255 / 0.6); stroke-width: 0.8; }
-.zm-frame {
-  z-index: 4;
-  border: solid #fff;
-  border-width: 6px 6px 0;
-  border-radius: 4px 4px 0 0;
-  box-shadow: inset 2px 2px 0 -0.5px #a9c4cc, 1px 0 0 #b9d0d7;
-  margin: -3px;
-  pointer-events: none;
-}
-.zm-frame .zh-cap { margin: -6px 0 0 -6px; }
-.zm-keeper {
-  position: absolute;
-  z-index: 3;
-  left: 50%;
-  top: calc(var(--goal-y) + var(--goal-h) * 0.2);
-  height: calc(var(--goal-h) * 0.83);
-  aspect-ratio: 140 / 180;
-  margin-left: calc(var(--goal-h) * -0.34);
-  transform: translateX(-50%);
-  margin-left: 0;
-  pointer-events: none;
-}
-.zm-santa { display: block; height: 100%; will-change: transform; }
-.zm-santa svg { display: block; width: 100%; height: 100%; overflow: visible; animation: zm-shift 1.5s ease-in-out infinite alternate; }
-.zm-field[data-playing="true"] .zm-santa svg { animation-play-state: paused; }
-@keyframes zm-shift { from { transform: translateX(-9%) rotate(-2deg); } to { transform: translateX(9%) rotate(2deg); } }
-.zm-arm { transform: rotate(58deg); transition: transform 0.24s cubic-bezier(0.3, 0.9, 0.4, 1); }
-[data-pose="dive"] .zm-arm { transform: rotate(187deg) scaleY(1.42); }
-[data-pose="catch"] .zm-arm { transform: rotate(-30deg) scaleY(0.78); }
-[data-pose="happy"] .zm-arm { transform: rotate(158deg); }
-[data-pose="sad"] .zm-arm { transform: rotate(8deg); }
-.zm-head { transform-box: fill-box; transform-origin: 50% 80%; transition: transform 0.35s var(--ease); }
-[data-pose="sad"] .zm-head { transform: translateY(5px) rotate(-9deg); }
-[data-pose="happy"] .zm-head { transform: translateY(-3px) rotate(6deg); }
-.zm-mouth { transform-box: fill-box; transform-origin: 50% 50%; transition: transform 0.25s; }
-[data-pose="happy"] .zm-mouth, [data-pose="dive"] .zm-mouth { transform: scale(1.35, 1.7); }
-.zm-football, .zm-shadow { position: absolute; left: calc(50% - var(--ball) / 2); bottom: 6%; width: var(--ball); aspect-ratio: 1; pointer-events: none; }
-.zm-football { z-index: 5; will-change: transform; }
-.zm-football[data-at="net"] { z-index: 2; }
-.zm-football[data-at="behind"] { z-index: 0; }
-.zm-football svg { display: block; width: 100%; height: 100%; }
-.zm-football::after {
-  content: "";
-  position: absolute;
-  inset: 2%;
-  border-radius: 50%;
-  background: radial-gradient(circle at 36% 26%, rgb(255 255 255 / 0.55), rgb(255 255 255 / 0) 32%), radial-gradient(circle at 42% 34%, transparent 50%, rgb(8 44 58 / 0.55) 100%);
-}
-.zm-shadow { z-index: 0; bottom: 4.6%; aspect-ratio: 3.6; border-radius: 50%; background: radial-gradient(closest-side, rgb(8 44 58 / 0.65), transparent); transform-origin: 50% 50%; }
-.zm-puff { position: absolute; z-index: 5; border-radius: 50%; background: #fff; pointer-events: none; }
-.zm .zm-aim { position: absolute; z-index: 6; inset: 0; width: 100%; height: 100%; cursor: crosshair; }
-.zm .zm-aim:focus-visible { outline-offset: -6px; border-radius: 32px 32px 0 0; }
-.zm .zm-grab { position: absolute; z-index: 7; left: 50%; bottom: 0; width: 34%; height: 25%; transform: translateX(-50%); touch-action: none; cursor: grab; }
-.zm .zm-grab:active { cursor: grabbing; }
-.zm-target {
-  position: absolute;
-  z-index: 6;
-  left: -19px;
-  top: -19px;
-  width: 38px;
-  height: 38px;
-  border: 3px solid var(--red);
-  border-radius: 50%;
-  background: radial-gradient(circle, var(--red) 4px, transparent 4.5px), rgb(255 255 255 / 0.35);
-  opacity: 0;
-  pointer-events: none;
-}
-.zm .zm-talk {
-  position: absolute;
-  z-index: 8;
-  left: 50%;
-  bottom: calc(100% - var(--goal-y) + 10px);
-  width: max-content;
-  max-width: min(76%, 23em);
-  margin: 0;
-  padding: 10px 18px 11px;
-  border-radius: 22px;
-  color: var(--ground);
-  background: #fbfeff;
-  box-shadow: 0 14px 28px -12px rgb(0 8 14 / 0.8);
-  font-size: clamp(1rem, 4.3vw, 1.25rem);
-  font-weight: 600;
-  line-height: 1.28;
-  letter-spacing: -0.015em;
-  text-align: center;
-  text-wrap: balance;
-  pointer-events: none;
-  transform: translateX(-50%);
-  transform-origin: 0 100%;
-  animation: zm-talk 0.5s var(--spring);
-}
-.zm-talk::after {
-  content: "";
-  position: absolute;
-  left: calc(50% - 4px);
-  top: calc(100% - 2px);
-  width: 24px;
-  height: 20px;
-  background: inherit;
-  clip-path: polygon(0 0, 100% 0, 22% 100%);
-}
-@keyframes zm-talk { from { opacity: 0; transform: scale(0.5) translateX(-50%); } }
-.zm-result {
-  position: absolute;
-  z-index: 8;
-  inset: 64% 0 auto;
-  color: var(--red);
-  font-size: clamp(3.4rem, 17vw, 6.4rem);
-  font-weight: 800;
-  line-height: 1.1;
-  letter-spacing: -0.05em;
-  text-align: center;
-  text-shadow: 0 3px 0 #fff, 0 10px 24px rgb(0 30 44 / 0.35);
-  pointer-events: none;
-  opacity: 0;
-  animation: zm-result 1.5s var(--ease);
-}
-@keyframes zm-result {
-  from { opacity: 0; transform: scale(0.4) rotate(-6deg); }
-  18%, 74% { opacity: 1; transform: none; }
-  to { opacity: 0; transform: translateY(-24px); }
-}
-.zm .zm-score { display: flex; justify-content: center; gap: 44px; padding: 14px 24px 18px; color: var(--mist); }
-.zm-score b { margin-right: 4px; color: var(--snow); font-size: 1.9rem; line-height: 1.2; letter-spacing: -0.04em; font-variant-numeric: tabular-nums; }
-
 /* ---------- Ekran o‘lchamlari ---------- */
-@media (max-width: 599px) { .zm { --peaks: 225px; } }
-@media (max-width: 359px) { .zm { --edge: 14px; } .zm-age ul { gap: 6px; } }
-@media (max-width: 599px) and (max-height: 600px) {
-  .zm { --peaks: 170px; }
-  .zm-hero { padding-top: 22px; }
-  .zm-intro { padding-block: 14px 10px; }
-  .zm-age ul { margin-top: 14px; }
-  .zm-climb { width: 46svh; }
-  .zm-left { font-size: 0.94rem; bottom: 5%; }
-}
 @media (min-width: 720px) {
   .zm-project { --s: 380px; }
   .zm-project-in { grid-template: calc(var(--s) * 0.6) auto / minmax(0, 1fr) var(--s); column-gap: 44px; justify-items: start; }
   .zm-about { align-self: center; }
   .zm-stage { grid-area: 1 / 2 / 3 / 3; width: var(--s); margin: 0 0 140px; }
   .zm-demo { justify-items: start; align-content: start; padding-block: calc(var(--s) * 0.28) 60px; text-align: left; }
-  .zm-garland li:nth-child(n) { flex: 1 1 0; }
-  .zm-garland li:nth-child(n) .zm-ball { width: min(10.5vw, 118px); }
-  .zm-field { aspect-ratio: 16 / 9; }
-  .zm-field { --goal-x: 22%; --goal-y: 28%; --goal-h: 38%; --ball: 6.6%; }
-  .zm .zm-grab { width: 18%; }
-  .zm-sport { text-align: center; }
-  .zm .zm-score { gap: 64px; }
 }
 @media (min-width: 960px) {
+  .zm { --core: min(40vw, 35svh); }
   .zm-salawat { padding-top: 100px; }
   .zm-salawat-in { grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); align-items: center; gap: 60px; }
   .zm-crescent { right: 42%; }
@@ -4091,19 +3044,20 @@ html:has(.zm-studio[data-open="true"]) { overflow: hidden; overscroll-behavior: 
   .zm-english { grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 64px; margin-top: 120px; }
   .zm .zm-english p { font-size: 1.35rem; }
 }
-/* Yonboshlatilgan telefon: yosh chapda, tog‘ o‘ngda */
+/* Yonboshlatilgan telefon */
 @media (orientation: landscape) and (max-height: 500px) {
-  .zm { --peaks: 130px; }
-  .zm-hero { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); column-gap: 30px; align-items: end; padding-top: 18px; }
-  .zm .zm-back { position: absolute; top: 18px; right: var(--edge); height: 44px; }
-  .zm-intro { height: 100%; padding-block: 0 36px; }
-  .zm h1 { font-size: min(4.4vw, 10svh); }
-  .zm-years { font-size: 38svh; }
-  .zm-age ul { margin-top: 12px; }
-  .zm-roll { font-size: 1.7rem; }
-  .zm-climb { width: 100%; }
+  .zm { --core: 72svh; }
+  .zm-hero { min-height: 100svh; padding-bottom: 16px; }
+  .zm .zm-back { position: absolute; top: 18px; height: 44px; }
+  .zm-intro { gap: 6px; padding-top: 0; }
+  .zm-age { grid-template-columns: auto minmax(0, 1fr); column-gap: 9vw; width: 100%; align-items: center; }
+  .zm-core { grid-row: span 2; margin-left: 6vw; }
+  .zm h1 { font-size: 8svh; align-self: flex-end; }
+  .zm-age ul { align-self: end; margin-top: 0; }
+  .zm-left { align-self: start; }
   .zm-english { grid-template-columns: 104svh minmax(0, 1fr); gap: 34px; }
 }
+@media (max-width: 359px) { .zm { --edge: 14px; } }
 
 @media (prefers-reduced-motion: reduce) {
   .zh-snow, .zh-sky-snow { display: none; }
@@ -4128,7 +3082,6 @@ export default function News() {
 
       <main>
         <header className="zm-hero">
-          <Scenery />
           <Link to="/" className="zm-back">
             <SnowCap max={12} />
             <ArrowLeft size={20} /> Bosh sahifa
@@ -4140,9 +3093,8 @@ export default function News() {
                 <SnowCap text rate={1.6} />
               </span>
             </h1>
-            <Age />
+            <Core />
           </div>
-          <Climb />
         </header>
 
         <Village />
@@ -4152,21 +3104,11 @@ export default function News() {
         <div className="zm-body">
           <section>
             <h2>Biladigan dasturlash tillarim</h2>
-            <Garland />
+            <Flower />
             <FrostWindow />
           </section>
 
-          <section className="zm-sport">
-            <h2>
-              <span className="zh-ice">
-                “Futbolsiz hayot <span className="zm-keep">bo‘lmaydi-da!”</span>
-                <SnowCap text rate={1.6} />
-              </span>
-            </h2>
-            <p>Eng sevimli sport turim futbol. To‘pni darvoza tomon suring yoki nishonni bosing.</p>
-            <Pitch />
-          </section>
-
+          <Sprout />
           <GuestWindow />
         </div>
         <Dawn />
