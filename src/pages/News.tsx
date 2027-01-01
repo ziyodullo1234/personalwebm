@@ -1,7 +1,7 @@
 import { useLayoutEffect, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties, FormEvent, PointerEvent as ReactPointerEvent } from "react";
 import { Link } from "react-router-dom";
-import { ArrowLeft, ExternalLink, Send, Undo2, X } from "lucide-react";
+import { ArrowLeft, ExternalLink, Send, Trash2, Undo2, X } from "lucide-react";
 import { FaJava } from "react-icons/fa";
 import { SiDjango, SiFlutter, SiGo, SiHtml5, SiPython, SiReact } from "react-icons/si";
 
@@ -1581,6 +1581,20 @@ const askDb = async (query: string, body?: object, fields = "id,name,kind,drawin
   return data;
 };
 
+/* Izni faqat sayt egasi o‘chiradi: kalitni baza tekshiradi, kodda u yo‘q.
+   Ega bir marta /news#egasi=KALIT manziliga kiradi, kalit shu qurilmada eslab qolinadi */
+const OWNER = "zm-egasi";
+const askOwner = async (kalit: string, raqam?: number): Promise<boolean> => {
+  const res = await fetch(DB.replace(/oyna\?.*/, "rpc/oyna_ochir"), {
+    method: "POST",
+    headers: { apikey: DB_KEY, "Content-Type": "application/json" },
+    body: JSON.stringify({ kalit, raqam }),
+    signal: AbortSignal.timeout?.(15000),
+  });
+  if (!res.ok) throw new Error();
+  return res.json();
+};
+
 const caption = (name: string, kind: Kind) => `${name}dan ${kind} qoldi`;
 const unpack = (drawing: string): Line[] => drawing.split(";").map((line) => line.split(" ").map(Number));
 
@@ -1634,16 +1648,42 @@ const HEART: Line[] = [
   }).flat(),
 ];
 
-function Pane({ trace, onOpen }: { trace: Trace; onOpen: () => void }) {
+type PaneProps = { trace: Trace; onOpen: () => void; onErase?: () => Promise<void> };
+
+function Pane({ trace, onOpen, onErase }: PaneProps) {
   const d = useMemo(() => fit(unpack(trace.drawing), 200, 200, 34).map(smooth).join(""), [trace.drawing]);
+  const [ask, setAsk] = useState<"" | "sure" | "busy" | "failed">("");
+  const title = caption(trace.name, trace.kind);
+  const erase = () => {
+    setAsk("busy");
+    onErase?.().catch(() => setAsk("failed"));
+  };
   return (
-    <button type="button" className="zm-trace" onClick={onOpen}>
-      <svg viewBox="0 0 200 200" aria-hidden="true">
-        <path d={d} className="zm-trace-wet" />
-        <path d={d} />
-      </svg>
-      <span>{caption(trace.name, trace.kind)}</span>
-    </button>
+    <div className="zm-slot">
+      <button type="button" className="zm-trace" onClick={onOpen}>
+        <svg viewBox="0 0 200 200" aria-hidden="true">
+          <path d={d} className="zm-trace-wet" />
+          <path d={d} />
+        </svg>
+        <span>{title}</span>
+      </button>
+      {onErase && !ask && (
+        <button type="button" className="zm-erase" aria-label={`O‘chirish: ${title}`} onClick={() => setAsk("sure")}>
+          <Trash2 size={19} />
+        </button>
+      )}
+      {onErase && ask && (
+        <div className="zm-sure" role="alert">
+          <p>{ask === "failed" ? "O‘chmadi. Yana urinib ko‘ring." : "Bu iz o‘chirilsinmi?"}</p>
+          <button type="button" onClick={erase} disabled={ask === "busy"}>
+            {ask === "busy" ? "O‘chirilmoqda…" : "O‘chirish"}
+          </button>
+          <button type="button" onClick={() => setAsk("")} disabled={ask === "busy"}>
+            Qoldirish
+          </button>
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -1671,6 +1711,44 @@ function GuestWindow() {
   const [problem, setProblem] = useState("");
   const [thanks, setThanks] = useState(false);
   const [size, setSize] = useState(""); // oynaning hozirgi o‘lchami
+  const [owner, setOwner] = useState(""); // sayt egasining kaliti
+  const [greeting, setGreeting] = useState("");
+
+  useEffect(() => {
+    const given = /^#egasi=(.+)$/.exec(window.location.hash)?.[1];
+    let saved = "";
+    try {
+      saved = localStorage.getItem(OWNER) ?? "";
+    } catch {
+      /* xotira yopiq bo‘lsa, kalit shu safargagina ishlaydi */
+    }
+    if (!given) {
+      setOwner(saved);
+      return;
+    }
+    const key = decodeURIComponent(given).trim();
+    // Kalit manzil qatorida va tarixda qolmasin
+    window.history.replaceState(window.history.state, "", window.location.pathname);
+    askOwner(key)
+      .then((right) => {
+        if (right) {
+          setOwner(key);
+          try {
+            localStorage.setItem(OWNER, key);
+          } catch {
+            /* eslab qolinmaydi */
+          }
+        }
+        setGreeting(right ? "Siz egasisiz: izlarni savatcha tugmasi bilan o‘chirasiz." : "Kalit noto‘g‘ri.");
+      })
+      .catch(() => setGreeting("Kalit tekshirilmadi. Internetni tekshirib, havolani qayta oching."))
+      .finally(() => top.current?.parentElement?.scrollIntoView({ block: "end" }));
+  }, []);
+
+  const erase = async (id: number) => {
+    if (!(await askOwner(owner, id))) throw new Error();
+    setTraces((old) => (old ?? []).filter((t) => t.id !== id));
+  };
 
   const load = useCallback(async () => {
     try {
@@ -2136,10 +2214,15 @@ function GuestWindow() {
         </div>
       </div>
 
+      {greeting && (
+        <p className="zm-guests-note" role="status">
+          {greeting}
+        </p>
+      )}
       {list.length > 0 && (
         <div className="zm-traces">
           {list.map((t) => (
-            <Pane key={t.id} trace={t} onOpen={() => open(t.id)} />
+            <Pane key={t.id} trace={t} onOpen={() => open(t.id)} onErase={owner ? () => erase(t.id) : undefined} />
           ))}
         </div>
       )}
@@ -2893,6 +2976,12 @@ html:has(.zm-studio[data-open="true"]) { overflow: hidden; overscroll-behavior: 
 /* Hamma izlar: bitta derazaning ko‘zlari */
 .zm-traces { display: grid; grid-template-columns: repeat(2, 1fr); gap: 9px; width: 100%; margin-top: 34px; padding: 11px; border-radius: 24px 24px 12px 12px; background: linear-gradient(100deg, #ffe3ca, #ffd0a6 45%, #e0a273); box-shadow: 0 0 80px 2px rgb(255 168 92 / 0.18), 0 30px 50px -28px rgb(0 12 80 / 0.9); }
 .zm .zm-trace { position: relative; overflow: hidden; display: flex; flex-direction: column; min-width: 0; border-radius: 13px; background: radial-gradient(circle at 50% 42%, #1f38a5 10%, #3650c0 62%, #9caae9); box-shadow: 0 0 0 2px #a9683f; }
+.zm-slot { position: relative; display: grid; min-width: 0; }
+.zm .zm-erase { position: absolute; top: 6px; right: 6px; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 12px; color: #10207a; background: #e4ecff; }
+.zm-sure { position: absolute; inset: 0; display: grid; align-content: center; gap: 8px; padding: 10px; border-radius: 13px; background: #06186c; text-align: center; }
+.zm-sure p { margin-bottom: 4px; font-weight: 600; line-height: 1.3; }
+.zm .zm-sure button { height: 44px; border-radius: 12px; background: #2c49c9; font-weight: 600; }
+.zm .zm-sure p + button { color: #5a1408; background: #ffc2b0; }
 .zm-trace svg { display: block; width: 100%; height: auto; aspect-ratio: 1; transition: transform 0.5s var(--spring); }
 .zm-trace:active svg { transform: scale(0.94); }
 .zm-trace path { fill: none; stroke: #ffe2a0; stroke-width: 6.5; stroke-linecap: round; stroke-linejoin: round; }
