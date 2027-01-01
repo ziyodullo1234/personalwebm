@@ -1696,15 +1696,15 @@ function Pane({ trace, copy, onOpen, onErase }: PaneProps) {
   );
 }
 
-/* Izlar halqa bo‘lib sekin aylanadi; barmoq yoki sichqoncha bilan ham aylantiriladi.
+/* Izlar halqa bo‘lib to‘xtovsiz aylanadi; barmoq yoki sichqoncha bilan ham aylantiriladi.
    Oldinga kelgan chizma har safar qaytadan chiziladi */
 type RingProps = { list: Trace[]; onOpen: (id: number) => void; onErase?: (id: number) => Promise<void> };
-const DRIFT = 11; // sekundiga gradus
+const DRIFT = 26; // sekundiga gradus
 
 function Ring({ list, onOpen, onErase }: RingProps) {
   const stage = useRef<HTMLDivElement>(null);
   const wheel = useRef<HTMLDivElement>(null);
-  const spin = useRef({ angle: 0, speed: DRIFT, goal: null as number | null, hold: 0, over: false });
+  const spin = useRef({ angle: 0, speed: DRIFT, goal: null as number | null, hold: 0, over: false, born: 0 });
   const grab = useRef<{ id: number; x: number; from: number; at: number; moved: boolean } | null>(null);
 
   // Iz kam bo‘lsa, halqa bo‘sh qolmasligi uchun takrorlanadi
@@ -1734,29 +1734,44 @@ function Ring({ list, onOpen, onErase }: RingProps) {
           s.angle += (s.goal - s.angle) * (1 - Math.exp(-dt * 5));
           if (Math.abs(s.goal - s.angle) < 0.2) {
             s.goal = null;
-            s.hold = now + 2500;
+            s.hold = now + 900;
             s.speed = 0;
           }
         } else {
-          const still = calm() || s.over || now < s.hold || grab.current || disc.querySelector(".zm-sure");
-          const want = still ? 0 : s.speed < 0 ? -DRIFT : DRIFT;
+          const still = calm() || now < s.hold || grab.current || disc.querySelector(".zm-sure");
+          // Ega sichqonchani olib kelsa, savatchani bosish oson bo‘lishi uchun sekinlashadi
+          const pace = s.over ? 5 : DRIFT;
+          const want = still ? 0 : s.speed < 0 ? -pace : pace;
           s.speed += (want - s.speed) * (1 - Math.exp(-dt * 2.2));
           s.angle += s.speed * dt;
         }
       }
       disc.style.transform = `translateZ(calc(var(--r) * -1)) rotateY(${s.angle.toFixed(3)}deg)`;
-      [...disc.children].forEach((el, i) => {
+      const quiet = calm();
+      disc.querySelectorAll<HTMLElement>(".zm-spoke").forEach((el, i) => {
         const face = Math.cos(((s.angle + i * step) * Math.PI) / 180);
-        (el as HTMLElement).style.opacity = (face > 0 ? 0.3 + face * 0.7 : 0.3 + face * 0.14).toFixed(3);
+        // Birinchi ko‘ringanda muzlar pastdan birma-bir uchib chiqadi, keyin to‘lqindek suzadi
+        const rise = quiet ? 1 : Math.min(Math.max((now - s.born - i * 90) / 1100, 0), 1);
+        const ease = 1 - (1 - rise) ** 4;
+        const wave = quiet ? 0 : Math.sin(now / 760 + i * 1.25);
+        el.style.transform = `rotateY(${(i * step).toFixed(3)}deg) translateZ(var(--r)) translateY(${((1 - ease) * 220 + wave * 11).toFixed(2)}px) rotateZ(${(wave * 2.6).toFixed(2)}deg) scale(${(0.4 + ease * 0.6).toFixed(3)})`;
+        el.style.opacity = (ease * (face > 0 ? 0.34 + face * 0.66 : 0.34 + face * 0.12)).toFixed(3);
         const side = face > 0.5 ? "front" : face > 0 ? "side" : "back";
-        if ((el as HTMLElement).dataset.face !== side) (el as HTMLElement).dataset.face = side;
+        if (el.dataset.face !== side) el.dataset.face = side;
       });
       raf = requestAnimationFrame(turn);
     };
     const io = new IntersectionObserver(([e]) => {
       cancelAnimationFrame(raf);
       before = 0;
-      if (e.isIntersecting) raf = requestAnimationFrame(turn);
+      if (!e.isIntersecting) return;
+      // Ko‘ringan zahoti tez aylanib kiradi va o‘z maromiga tushadi
+      if (!spin.current.born) {
+        spin.current.born = performance.now();
+        spin.current.goal = null;
+      }
+      if (!calm()) spin.current.speed = 330;
+      raf = requestAnimationFrame(turn);
     });
     io.observe(box);
     return () => {
@@ -1788,7 +1803,7 @@ function Ring({ list, onOpen, onErase }: RingProps) {
   };
   const up = (e: ReactPointerEvent) => {
     if (grab.current?.id !== e.pointerId) return;
-    if (!grab.current.moved) spin.current.hold = e.timeStamp + 2500;
+    if (!grab.current.moved) spin.current.hold = e.timeStamp + (onErase ? 2500 : 700);
     grab.current = null;
   };
 
@@ -1806,10 +1821,13 @@ function Ring({ list, onOpen, onErase }: RingProps) {
         if (!grab.current?.moved) up(e);
       }}
       onPointerEnter={(e) => {
-        spin.current.over = e.pointerType === "mouse";
+        spin.current.over = e.pointerType === "mouse" && Boolean(onErase);
       }}
     >
       <div ref={wheel} className="zm-wheel">
+        <div className="zm-floor">
+          <Crystal seed={19} className="zh-crystal" />
+        </div>
         {slots.map(({ trace, c }, i) => (
           <div
             key={`${trace.id}-${c}`}
@@ -3167,10 +3185,17 @@ html:has(.zm-studio[data-open="true"]) { overflow: hidden; overscroll-behavior: 
 .zm .zm-gate button { height: 52px; padding: 0 20px; border-radius: 16px; color: #10207a; background: #e4ecff; font-weight: 600; }
 .zm-gate p { min-height: 1.5em; margin-top: 8px; color: #ffc2b0; }
 /* Izlar halqasi: har bir chizma yo‘nilgan muz ichida */
-.zm-ring { --w: clamp(176px, 47vw, 290px); --r: calc(var(--w) * var(--reach)); position: relative; display: grid; justify-items: center; width: 100vw; margin: 46px calc(50% - 50vw) 0; padding: 74px 0 20px; overflow: clip; perspective: 1150px; perspective-origin: 50% -18%; touch-action: pan-y; cursor: grab; user-select: none; -webkit-user-select: none; -webkit-mask-image: linear-gradient(90deg, transparent, #000 9% 91%, transparent); mask-image: linear-gradient(90deg, transparent, #000 9% 91%, transparent); }
+.zm-ring { --w: clamp(176px, 47vw, 290px); --r: calc(var(--w) * var(--reach)); position: relative; display: grid; justify-items: center; width: 100vw; margin: 46px calc(50% - 50vw) 0; padding: 84px 0 74px; overflow: clip; perspective: 1150px; perspective-origin: 50% -18%; touch-action: pan-y; cursor: grab; user-select: none; -webkit-user-select: none; -webkit-mask-image: linear-gradient(90deg, transparent, #000 9% 91%, transparent); mask-image: linear-gradient(90deg, transparent, #000 9% 91%, transparent); }
 .zm-ring:active { cursor: grabbing; }
 .zm-wheel { position: relative; width: var(--w); height: calc(var(--w) * 0.866 + 58px); transform: translateZ(calc(var(--r) * -1)); transform-style: preserve-3d; will-change: transform; }
 .zm-spoke { position: absolute; inset: 0; transform: rotateY(var(--turn)) translateZ(var(--r)); will-change: opacity; }
+/* Halqa ostida yotgan katta kristall u bilan birga aylanadi */
+.zm-floor { --w2: calc(var(--r) * 2.7); position: absolute; top: calc(100% + 6px); left: 50%; width: var(--w2); height: var(--w2); margin: calc(var(--w2) / -2) 0 0 calc(var(--w2) / -2); transform: rotateX(90deg); opacity: 0.5; pointer-events: none; }
+.zm-floor .zh-crystal { inset: 0; width: 100%; height: 100%; margin: 0; }
+/* Oldingi muz ustidan yorug‘lik yugurib o‘tadi */
+.zm-pane-ice::after { content: ""; position: absolute; inset: -10% auto -10% 0; width: 38%; background: linear-gradient(90deg, transparent, rgb(255 255 255 / 0.5), transparent); transform: translateX(-160%) skewX(-18deg); }
+[data-face="front"] .zm-pane-ice::after { animation: zm-glint 1.5s 0.25s ease-in-out; }
+@keyframes zm-glint { to { transform: translateX(340%) skewX(-18deg); } }
 .zm-spoke:not([data-face="front"]) { pointer-events: none; }
 .zm .zm-trace { display: block; width: 100%; }
 .zm-pane-ice { position: relative; display: block; aspect-ratio: 1 / 0.866; clip-path: var(--hexa); }
