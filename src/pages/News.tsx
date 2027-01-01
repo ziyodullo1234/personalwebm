@@ -1648,10 +1648,10 @@ const HEART: Line[] = [
   }).flat(),
 ];
 
-type PaneProps = { trace: Trace; onOpen: () => void; onErase?: () => Promise<void> };
+type PaneProps = { trace: Trace; copy: boolean; onOpen: () => void; onErase?: () => Promise<void> };
 
-function Pane({ trace, onOpen, onErase }: PaneProps) {
-  const d = useMemo(() => fit(unpack(trace.drawing), 200, 200, 34).map(smooth).join(""), [trace.drawing]);
+function Pane({ trace, copy, onOpen, onErase }: PaneProps) {
+  const d = useMemo(() => fit(unpack(trace.drawing), 200, 200, 40).map(smooth).join(""), [trace.drawing]);
   const [ask, setAsk] = useState<"" | "sure" | "busy" | "failed">("");
   const title = caption(trace.name, trace.kind);
   const erase = () => {
@@ -1659,22 +1659,31 @@ function Pane({ trace, onOpen, onErase }: PaneProps) {
     onErase?.().catch(() => setAsk("failed"));
   };
   return (
-    <div className="zm-slot">
-      <button type="button" className="zm-trace" onClick={onOpen}>
-        <svg viewBox="0 0 200 200" aria-hidden="true">
-          <path d={d} className="zm-trace-wet" />
-          <path d={d} />
-        </svg>
-        <span>{title}</span>
+    <div className="zm-slot" aria-hidden={copy || undefined}>
+      <button type="button" className="zm-trace" onClick={onOpen} tabIndex={copy ? -1 : undefined}>
+        <span className="zm-pane-ice">
+          <span className="zh-facet" />
+          <svg viewBox="0 0 200 200" aria-hidden="true">
+            <path d={d} className="zm-trace-wet" />
+            <path d={d} pathLength={1} className="zm-trace-line" />
+          </svg>
+        </span>
+        <span className="zm-trace-name">{title}</span>
       </button>
       {onErase && !ask && (
-        <button type="button" className="zm-erase" aria-label={`O‘chirish: ${title}`} onClick={() => setAsk("sure")}>
+        <button
+          type="button"
+          tabIndex={copy ? -1 : undefined}
+          className="zm-erase"
+          aria-label={`O‘chirish: ${title}`}
+          onClick={() => setAsk("sure")}
+        >
           <Trash2 size={19} />
         </button>
       )}
       {onErase && ask && (
         <div className="zm-sure" role="alert">
-          <p>{ask === "failed" ? "O‘chmadi. Yana urinib ko‘ring." : "Bu iz o‘chirilsinmi?"}</p>
+          <p>{ask === "failed" ? "O‘chmadi" : "O‘chirilsinmi?"}</p>
           <button type="button" onClick={erase} disabled={ask === "busy"}>
             {ask === "busy" ? "O‘chirilmoqda…" : "O‘chirish"}
           </button>
@@ -1683,6 +1692,145 @@ function Pane({ trace, onOpen, onErase }: PaneProps) {
           </button>
         </div>
       )}
+    </div>
+  );
+}
+
+/* Izlar halqa bo‘lib sekin aylanadi; barmoq yoki sichqoncha bilan ham aylantiriladi.
+   Oldinga kelgan chizma har safar qaytadan chiziladi */
+type RingProps = { list: Trace[]; onOpen: (id: number) => void; onErase?: (id: number) => Promise<void> };
+const DRIFT = 11; // sekundiga gradus
+
+function Ring({ list, onOpen, onErase }: RingProps) {
+  const stage = useRef<HTMLDivElement>(null);
+  const wheel = useRef<HTMLDivElement>(null);
+  const spin = useRef({ angle: 0, speed: DRIFT, goal: null as number | null, hold: 0, over: false });
+  const grab = useRef<{ id: number; x: number; from: number; at: number; moved: boolean } | null>(null);
+
+  // Iz kam bo‘lsa, halqa bo‘sh qolmasligi uchun takrorlanadi
+  const copies = Math.ceil(6 / list.length);
+  const slots = Array.from({ length: copies }, (_, c) => list.map((trace) => ({ trace, c }))).flat();
+  const step = 360 / slots.length;
+  const reach = (0.5 / Math.tan(Math.PI / slots.length)) * 1.1;
+
+  // Yangi iz kelsa, halqa o‘sha tomonga buriladi
+  const first = list[0].id;
+  useEffect(() => {
+    spin.current.goal = Math.round(spin.current.angle / 360) * 360;
+  }, [first]);
+
+  useEffect(() => {
+    const box = stage.current;
+    const disc = wheel.current;
+    if (!box || !disc) return;
+    let raf = 0;
+    let before = 0;
+    const turn = (now: number) => {
+      const dt = Math.min((now - (before || now)) / 1000, 0.05);
+      before = now;
+      const s = spin.current;
+      if (!grab.current?.moved) {
+        if (s.goal !== null) {
+          s.angle += (s.goal - s.angle) * (1 - Math.exp(-dt * 5));
+          if (Math.abs(s.goal - s.angle) < 0.2) {
+            s.goal = null;
+            s.hold = now + 2500;
+            s.speed = 0;
+          }
+        } else {
+          const still = calm() || s.over || now < s.hold || grab.current || disc.querySelector(".zm-sure");
+          const want = still ? 0 : s.speed < 0 ? -DRIFT : DRIFT;
+          s.speed += (want - s.speed) * (1 - Math.exp(-dt * 2.2));
+          s.angle += s.speed * dt;
+        }
+      }
+      disc.style.transform = `translateZ(calc(var(--r) * -1)) rotateY(${s.angle.toFixed(3)}deg)`;
+      [...disc.children].forEach((el, i) => {
+        const face = Math.cos(((s.angle + i * step) * Math.PI) / 180);
+        (el as HTMLElement).style.opacity = (face > 0 ? 0.3 + face * 0.7 : 0.3 + face * 0.14).toFixed(3);
+        const side = face > 0.5 ? "front" : face > 0 ? "side" : "back";
+        if ((el as HTMLElement).dataset.face !== side) (el as HTMLElement).dataset.face = side;
+      });
+      raf = requestAnimationFrame(turn);
+    };
+    const io = new IntersectionObserver(([e]) => {
+      cancelAnimationFrame(raf);
+      before = 0;
+      if (e.isIntersecting) raf = requestAnimationFrame(turn);
+    });
+    io.observe(box);
+    return () => {
+      cancelAnimationFrame(raf);
+      io.disconnect();
+    };
+  }, [step]);
+
+  const down = (e: ReactPointerEvent) => {
+    if (!e.isPrimary || e.button > 0) return;
+    grab.current = { id: e.pointerId, x: e.clientX, from: spin.current.angle, at: e.timeStamp, moved: false };
+  };
+  const move = (e: ReactPointerEvent<HTMLDivElement>) => {
+    const g = grab.current;
+    if (!g || g.id !== e.pointerId) return;
+    if (!g.moved) {
+      if (Math.abs(e.clientX - g.x) < 7) return;
+      g.moved = true;
+      g.x = e.clientX;
+      spin.current.goal = null;
+      e.currentTarget.setPointerCapture(e.pointerId);
+    }
+    const s = spin.current;
+    const angle = g.from + (e.clientX - g.x) * (step / (wheel.current?.offsetWidth || 180));
+    const dt = Math.max(e.timeStamp - g.at, 1) / 1000;
+    s.speed += (Math.max(-420, Math.min(420, (angle - s.angle) / dt)) - s.speed) * 0.35;
+    s.angle = angle;
+    g.at = e.timeStamp;
+  };
+  const up = (e: ReactPointerEvent) => {
+    if (grab.current?.id !== e.pointerId) return;
+    if (!grab.current.moved) spin.current.hold = e.timeStamp + 2500;
+    grab.current = null;
+  };
+
+  return (
+    <div
+      ref={stage}
+      className="zm-ring"
+      style={cssVars({ "--reach": reach.toFixed(4) })}
+      onPointerDown={down}
+      onPointerMove={move}
+      onPointerUp={up}
+      onPointerCancel={up}
+      onPointerLeave={(e) => {
+        spin.current.over = false;
+        if (!grab.current?.moved) up(e);
+      }}
+      onPointerEnter={(e) => {
+        spin.current.over = e.pointerType === "mouse";
+      }}
+    >
+      <div ref={wheel} className="zm-wheel">
+        {slots.map(({ trace, c }, i) => (
+          <div
+            key={`${trace.id}-${c}`}
+            className="zm-spoke"
+            style={cssVars({ "--turn": `${(i * step).toFixed(3)}deg` })}
+            onFocus={(e) => {
+              // Klaviatura bilan tanlangan iz oldinga keladi
+              if (!(e.target as HTMLElement).matches(":focus-visible")) return;
+              const s = spin.current;
+              s.goal = -i * step + Math.round((s.angle + i * step) / 360) * 360;
+            }}
+          >
+            <Pane
+              trace={trace}
+              copy={c > 0}
+              onOpen={() => onOpen(trace.id)}
+              onErase={onErase && (() => onErase(trace.id))}
+            />
+          </div>
+        ))}
+      </div>
     </div>
   );
 }
@@ -1715,34 +1863,36 @@ function GuestWindow() {
   const [greeting, setGreeting] = useState("");
 
   useEffect(() => {
-    const given = /^#egasi=(.+)$/.exec(window.location.hash)?.[1];
-    let saved = "";
     try {
-      saved = localStorage.getItem(OWNER) ?? "";
+      setOwner(localStorage.getItem(OWNER) ?? "");
     } catch {
       /* xotira yopiq bo‘lsa, kalit shu safargagina ishlaydi */
     }
-    if (!given) {
-      setOwner(saved);
-      return;
-    }
-    const key = decodeURIComponent(given).trim();
-    // Kalit manzil qatorida va tarixda qolmasin
-    window.history.replaceState(window.history.state, "", window.location.pathname);
-    askOwner(key)
-      .then((right) => {
-        if (right) {
-          setOwner(key);
-          try {
-            localStorage.setItem(OWNER, key);
-          } catch {
-            /* eslab qolinmaydi */
+    const check = () => {
+      const given = /^#egasi=(.+)$/.exec(window.location.hash)?.[1];
+      if (!given) return;
+      const key = decodeURIComponent(given).trim();
+      // Kalit manzil qatorida va tarixda qolmasin
+      window.history.replaceState(window.history.state, "", window.location.pathname);
+      askOwner(key)
+        .then((right) => {
+          if (right) {
+            setOwner(key);
+            try {
+              localStorage.setItem(OWNER, key);
+            } catch {
+              /* eslab qolinmaydi */
+            }
           }
-        }
-        setGreeting(right ? "Siz egasisiz: izlarni savatcha tugmasi bilan o‘chirasiz." : "Kalit noto‘g‘ri.");
-      })
-      .catch(() => setGreeting("Kalit tekshirilmadi. Internetni tekshirib, havolani qayta oching."))
-      .finally(() => top.current?.parentElement?.scrollIntoView({ block: "end" }));
+          setGreeting(right ? "Siz egasisiz: izlarni savatcha tugmasi bilan o‘chirasiz." : "Kalit noto‘g‘ri.");
+        })
+        .catch(() => setGreeting("Kalit tekshirilmadi. Internetni tekshirib, havolani qayta oching."))
+        .finally(() => top.current?.parentElement?.scrollIntoView({ block: "end" }));
+    };
+    check();
+    // Sayt ochiq turganda manzilga kalit qo‘shilsa, sahifa yangidan yuklanmaydi
+    window.addEventListener("hashchange", check);
+    return () => window.removeEventListener("hashchange", check);
   }, []);
 
   const erase = async (id: number) => {
@@ -2219,13 +2369,7 @@ function GuestWindow() {
           {greeting}
         </p>
       )}
-      {list.length > 0 && (
-        <div className="zm-traces">
-          {list.map((t) => (
-            <Pane key={t.id} trace={t} onOpen={() => open(t.id)} onErase={owner ? () => erase(t.id) : undefined} />
-          ))}
-        </div>
-      )}
+      {list.length > 0 && <Ring list={list} onOpen={open} onErase={owner ? erase : undefined} />}
       {traces?.length === 0 && mode === "show" && (
         <p className="zm-guests-note">Hali hech kim iz qoldirmagan. Birinchisi siz bo‘ling.</p>
       )}
@@ -2974,24 +3118,33 @@ html:has(.zm-studio[data-open="true"]) { overflow: hidden; overscroll-behavior: 
 .zm-sign .zm-mine { justify-self: center; width: min(46vw, 27svh, 210px); aspect-ratio: 1; border: 7px solid #ffd0a6; border-radius: 22px; background: radial-gradient(circle at 50% 42%, #1f38a5 10%, #3650c0 62%, #9caae9); box-shadow: 0 0 60px rgb(255 168 92 / 0.3); }
 .zm-mine path { fill: none; stroke: #ffe2a0; stroke-width: 6.5; stroke-linecap: round; stroke-linejoin: round; }
 /* Hamma izlar: bitta derazaning ko‘zlari */
-.zm-traces { display: grid; grid-template-columns: repeat(2, 1fr); gap: 9px; width: 100%; margin-top: 34px; padding: 11px; border-radius: 24px 24px 12px 12px; background: linear-gradient(100deg, #ffe3ca, #ffd0a6 45%, #e0a273); box-shadow: 0 0 80px 2px rgb(255 168 92 / 0.18), 0 30px 50px -28px rgb(0 12 80 / 0.9); }
-.zm .zm-trace { position: relative; overflow: hidden; display: flex; flex-direction: column; min-width: 0; border-radius: 13px; background: radial-gradient(circle at 50% 42%, #1f38a5 10%, #3650c0 62%, #9caae9); box-shadow: 0 0 0 2px #a9683f; }
+/* Izlar halqasi: har bir chizma yo‘nilgan muz ichida */
+.zm-ring { --w: clamp(176px, 47vw, 290px); --r: calc(var(--w) * var(--reach)); position: relative; display: grid; justify-items: center; width: 100vw; margin: 46px calc(50% - 50vw) 0; padding: 74px 0 20px; overflow: clip; perspective: 1150px; perspective-origin: 50% -18%; touch-action: pan-y; cursor: grab; user-select: none; -webkit-user-select: none; -webkit-mask-image: linear-gradient(90deg, transparent, #000 9% 91%, transparent); mask-image: linear-gradient(90deg, transparent, #000 9% 91%, transparent); }
+.zm-ring:active { cursor: grabbing; }
+.zm-wheel { position: relative; width: var(--w); height: calc(var(--w) * 0.866 + 58px); transform: translateZ(calc(var(--r) * -1)); transform-style: preserve-3d; will-change: transform; }
+.zm-spoke { position: absolute; inset: 0; transform: rotateY(var(--turn)) translateZ(var(--r)); will-change: opacity; }
+.zm-spoke:not([data-face="front"]) { pointer-events: none; }
+.zm .zm-trace { display: block; width: 100%; }
+.zm-pane-ice { position: relative; display: block; aspect-ratio: 1 / 0.866; clip-path: var(--hexa); }
+.zm-trace-name { display: block; margin-top: 10px; font-size: 1.02rem; font-weight: 600; line-height: 1.25; overflow-wrap: anywhere; }
 .zm-slot { position: relative; display: grid; min-width: 0; }
-.zm .zm-erase { position: absolute; top: 6px; right: 6px; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 12px; color: #10207a; background: #e4ecff; }
-.zm-sure { position: absolute; inset: 0; display: grid; align-content: center; gap: 8px; padding: 10px; border-radius: 13px; background: #06186c; text-align: center; }
+.zm .zm-erase { position: absolute; top: calc(var(--w) * 0.866 - 50px); left: calc(50% - 26px); display: grid; place-items: center; width: 52px; height: 45px; clip-path: var(--hexa); color: #10207a; background: #e4ecff; }
+.zm-sure { position: absolute; inset: 0 0 auto; display: grid; align-content: center; justify-items: center; gap: 7px; height: calc(var(--w) * 0.866); clip-path: var(--hexa); background: #122fa6; text-align: center; }
 .zm-sure p { margin-bottom: 4px; font-weight: 600; line-height: 1.3; }
-.zm .zm-sure button { height: 44px; border-radius: 12px; background: #2c49c9; font-weight: 600; }
+.zm .zm-sure button { width: 62%; height: 42px; border-radius: 12px; background: #2c49c9; font-weight: 600; }
 .zm .zm-sure p + button { color: #5a1408; background: #ffc2b0; }
-.zm-trace svg { display: block; width: 100%; height: auto; aspect-ratio: 1; transition: transform 0.5s var(--spring); }
-.zm-trace:active svg { transform: scale(0.94); }
+.zm-trace svg { position: absolute; inset: 0; width: 100%; height: 100%; }
 .zm-trace path { fill: none; stroke: #ffe2a0; stroke-width: 6.5; stroke-linecap: round; stroke-linejoin: round; }
-.zm-trace .zm-trace-wet { stroke: #ff9a52; stroke-width: 12; opacity: 0.4; }
-.zm-trace > span { display: grid; flex: 1; place-items: center; min-height: 52px; padding: 7px 10px 8px; background: #06186c; font-size: 0.94rem; font-weight: 500; line-height: 1.3; overflow-wrap: anywhere; }
+.zm-trace .zm-trace-wet { stroke: #ffe2a0; stroke-width: 15; opacity: 0.16; }
+.zm-trace-line { stroke-dasharray: 1; }
+[data-face="front"] .zm-trace-line { animation: zm-retrace 2.4s var(--ease) both; }
+@keyframes zm-retrace { from { stroke-dashoffset: 1; } }
+
 .zm .zm-guests-note { margin-top: 26px; color: var(--mist); }
 .zm .zm-guests-note button { color: var(--snow); text-decoration: underline; text-underline-offset: 4px; }
 .zm .zm-older { margin-top: 24px; }
-@media (min-width: 600px) { .zm-big-glass { aspect-ratio: 16 / 10; } .zm-traces { grid-template-columns: repeat(3, 1fr); } }
-@media (min-width: 960px) { .zm-big { width: min(100%, 980px); } .zm-big-glass { aspect-ratio: 16 / 9; } .zm-traces { grid-template-columns: repeat(4, 1fr); } }
+@media (min-width: 600px) { .zm-big-glass { aspect-ratio: 16 / 10; } }
+@media (min-width: 960px) { .zm-big { width: min(100%, 980px); } .zm-big-glass { aspect-ratio: 16 / 9; } }
 
 /* ---------- Tong ---------- */
 .zm-dawn {
