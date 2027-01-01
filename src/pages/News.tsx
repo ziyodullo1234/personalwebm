@@ -594,6 +594,39 @@ const RANGES = [
 
 const STARS = Array.from({ length: 34 }, (_, i) => [noise(i + 1) * 400, noise(i + 60) * 260, 0.5 + noise(i + 9) * 0.9]);
 
+/* Shimol yog‘dusi: to‘lqin bo‘ylab osilgan nurlar pardasi. Bir marta chiziladi, keyin faqat siljiydi */
+const curtain = (seed: number) =>
+  Array.from({ length: 64 }, (_, i) => {
+    const foot = 168 + 30 * Math.sin(i / 7 + seed) + 13 * Math.sin(i / 2.9 + seed * 2);
+    const tall = 74 + 82 * noise(seed * 7 + i * 0.37);
+    return [i * 16 - 12, foot - tall, 24, tall, 0.35 + noise(seed * 3 + i) * 0.65].map((n) => Number(n.toFixed(2)));
+  });
+const CURTAINS = [curtain(1.1), curtain(4.3)];
+
+function Aurora() {
+  return (
+    <>
+      {CURTAINS.map((rays, n) => (
+        <span key={n} className="zh-aurora">
+          <svg viewBox="0 0 1000 220" preserveAspectRatio="none">
+            <defs>
+              <linearGradient id={`zh-g-ray${n}`} x1="0" y1="0" x2="0" y2="1">
+                <stop stopColor={n ? "#7a8cff" : "#6fb4ff"} stopOpacity="0" />
+                <stop offset=".55" stopColor={n ? "#63c8f2" : "#4fe0c0"} stopOpacity=".42" />
+                <stop offset=".9" stopColor={n ? "#a5f0ff" : "#a8ffdc"} stopOpacity=".9" />
+                <stop offset="1" stopColor="#a8ffdc" stopOpacity="0" />
+              </linearGradient>
+            </defs>
+            {rays.map(([x, y, w, h, o]) => (
+              <rect key={x} x={x} y={y} width={w} height={h} opacity={o} fill={`url(#zh-g-ray${n})`} />
+            ))}
+          </svg>
+        </span>
+      ))}
+    </>
+  );
+}
+
 function Scenery() {
   return (
     <div className="zh-scene" aria-hidden="true">
@@ -602,8 +635,7 @@ function Scenery() {
           <circle key={i} cx={x} cy={y} r={r} fill="#fff" opacity={0.25 + (i % 5) * 0.13} />
         ))}
       </svg>
-      <span className="zh-aurora" />
-      <span className="zh-aurora" />
+      <Aurora />
       <div className="zh-layer zh-far">
         <svg viewBox="0 0 1440 400" preserveAspectRatio="xMidYMax slice">
           <defs>
@@ -908,6 +940,317 @@ function Garland() {
   );
 }
 
+/* ==================== MUZLAGAN OYNA: barmoq bilan artiladi ==================== */
+/* Barmoq izi: “Hello!” bitta-bitta chiziq bilan yoziladi. Birliklar: 260 × 120 */
+const SCRIBBLE = [
+  "M22 20Q19 60 21 101",
+  "M62 15Q59 58 63 99",
+  "M21 62Q40 54 62 57",
+  "M79 77Q99 78 104 66Q104 51 91 52Q75 57 78 80Q84 103 109 90",
+  "M129 14Q124 60 130 99",
+  "M152 11Q147 58 153 98",
+  "M190 53Q170 54 170 78Q174 101 193 97Q211 91 208 70Q203 54 188 54",
+  "M238 14Q235 46 236 73",
+  "M236 97V98",
+];
+const WALL_LIGHTS = [
+  [70, 52],
+  [104, 66],
+  [140, 72],
+  [176, 66],
+  [210, 52],
+  [244, 66],
+  [280, 72],
+  [316, 66],
+  [350, 52],
+];
+
+/* Oyna ortidagi issiq xona */
+function Room() {
+  return (
+    <svg className="zm-room" viewBox="0 0 400 260" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+      <defs>
+        <linearGradient id="zm-g-wall" x1="0" y1="0" x2="0" y2="1">
+          <stop stopColor="#c8643a" />
+          <stop offset="1" stopColor="#f0a35c" />
+        </linearGradient>
+        <radialGradient id="zm-g-fire">
+          <stop stopColor="#ffe9a8" stopOpacity=".95" />
+          <stop offset="1" stopColor="#ffb45c" stopOpacity="0" />
+        </radialGradient>
+      </defs>
+      <path fill="url(#zm-g-wall)" d="M-100 -40H500V214H-100Z" />
+      <path fill="#7c3a26" d="M-100 212H500V300H-100Z" />
+      <path fill="#96492e" d="M-100 212H500V218H-100Z" />
+      <circle cx="206" cy="160" r="150" fill="url(#zm-g-fire)" />
+      <path fill="none" stroke="#7c3a26" strokeWidth="2" d="M70 48Q140 92 210 48Q280 92 350 48" />
+      {WALL_LIGHTS.map(([x, y], i) => (
+        <circle key={x} cx={x} cy={y} r="5.500" fill={["#ffe9a8", "#9fe6f5", "#ff6b4a"][i % 3]} />
+      ))}
+      <path fill="#8b3f2c" d="M134 112H278V214H134Z" />
+      <path
+        fill="#6e2f22"
+        d="M134 128H162V140H134ZM250 128H278V140H250ZM134 158H156V170H134ZM256 158H278V170H256ZM134 188H162V200H134ZM250 188H278V200H250Z"
+      />
+      <path fill="#fff1e2" d="M124 100H288V114H124Z" />
+      <path fill="#35160f" d="M164 214V160Q164 136 206 136T248 160V214Z" />
+      <path
+        fill="#ff6b4a"
+        d="M180 210Q172 188 188 176Q188 186 194 186Q194 164 210 152Q208 170 218 176Q222 172 221 166Q238 186 231 210Z"
+      />
+      <path
+        fill="#ffd76a"
+        d="M192 210Q186 196 197 188Q200 194 203 192Q203 180 210 174Q210 186 217 191Q223 200 219 210Z"
+      />
+      <path stroke="#7a4a2c" strokeWidth="8" strokeLinecap="round" d="M176 211L234 205M180 205L232 212" />
+      <path fill="#e04a35" d="M148 114h17v22q9 2 9 9t-9 7h-9q-8 0-8-9ZM244 114h17v22q9 2 9 9t-9 7h-9q-8 0-8-9Z" />
+      <path fill="#fbfdfd" d="M146 112h21v8h-21ZM242 112h21v8h-21Z" />
+      <path fill="#1c8f6b" d="M138 72h13v28h-13Z" />
+      <path fill="#2a7482" d="M152 67h11v33h-11Z" />
+      <path fill="#ffd0a6" d="M164 75h12v25h-12Z" />
+      <path fill="#fbfdfd" d="M238 84h22v10q0 6-6 6h-10q-6 0-6-6Z" />
+      <path fill="none" stroke="#fbfdfd" strokeWidth="3" d="M260 87q8 0 7 5t-8 5" />
+      <path d={pine(64, 214, 142)} fill="#176a58" transform="translate(-26 0) scale(1.4 1)" />
+      {[
+        [62, 108, 0],
+        [52, 130, 1],
+        [76, 136, 2],
+        [44, 158, 2],
+        [66, 160, 0],
+        [88, 168, 1],
+        [34, 186, 1],
+        [58, 188, 2],
+        [84, 192, 0],
+      ].map(([x, y, c]) => (
+        <circle key={y} cx={x} cy={y} r="4.500" fill={["#ffd76a", "#ff7a5c", "#9fe6f5"][c]} />
+      ))}
+      <path fill="#ffe9a8" d="M64 62L68 73L79 76L68 79L64 90L60 79L49 76L60 73Z" />
+      <path fill="#2a7482" d="M312 214V168Q312 138 340 138T372 168V214Z" />
+      <path fill="#1e5d6a" d="M296 184Q296 172 308 172T320 184V204H364V184Q364 172 376 172T388 184V222H296Z" />
+      <path fill="#3d93a2" d="M318 190H366V206H318Z" />
+      <path fill="#4b2317" d="M302 222h8v12h-8ZM374 222h8v12h-8Z" />
+      <path fill="#fff1e2" d="M110 228Q206 212 300 228Q206 246 110 228Z" />
+      <path
+        fill="#3a2a2a"
+        d="M184 228Q182 210 200 210Q218 209 222 220Q228 232 212 233H190Q184 233 184 228ZM186 213L184 203L192 208L200 202L200 213Q199 220 192 220T186 213Z"
+      />
+      <path fill="none" stroke="#3a2a2a" strokeWidth="4" strokeLinecap="round" d="M218 229Q236 230 234 220" />
+    </svg>
+  );
+}
+
+function FrostWindow() {
+  const [box, seen] = useSeen<HTMLDivElement>();
+  const glass = useRef<HTMLCanvasElement>(null);
+  const last = useRef<{ x: number; y: number } | null>(null);
+  const idle = useRef(0);
+  const size = useRef(1);
+
+  /* Barmoq tekkan joydagi qirovni eritadi */
+  const wipe = (x: number, y: number, r: number, from = last.current) => {
+    const ctx = glass.current?.getContext("2d");
+    if (!ctx) return;
+    ctx.globalCompositeOperation = "destination-out";
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    const a = from ?? { x, y };
+    for (const [w, o] of [
+      [2.3, 0.3],
+      [2, 0.55],
+      [1.6, 1],
+    ]) {
+      ctx.strokeStyle = `rgb(0 0 0 / ${o})`;
+      ctx.lineWidth = r * w;
+      ctx.beginPath();
+      ctx.moveTo(a.x, a.y);
+      ctx.lineTo(x + 0.01, y);
+      ctx.stroke();
+    }
+    ctx.globalCompositeOperation = "source-over";
+  };
+
+  useEffect(() => {
+    const cv = glass.current;
+    const ctx = cv?.getContext("2d");
+    if (!cv || !ctx) return;
+    let raf = 0;
+    let dead = false;
+
+    /* Qirov: oqish parda va qirralardan o‘sgan muz naqshlari */
+    const freeze = () => {
+      const { clientWidth: w, clientHeight: h } = cv;
+      const k = Math.min(window.devicePixelRatio || 1, 2);
+      size.current = k;
+      cv.width = Math.round(w * k);
+      cv.height = Math.round(h * k);
+      ctx.scale(k, k);
+      const veil = ctx.createRadialGradient(w / 2, h * 0.56, h * 0.1, w / 2, h / 2, Math.max(w, h) * 0.66);
+      veil.addColorStop(0, "rgb(120 172 188 / 0.93)");
+      veil.addColorStop(0.6, "rgb(158 203 216 / 0.96)");
+      veil.addColorStop(1, "rgb(222 241 246 / 0.99)");
+      ctx.fillStyle = veil;
+      ctx.fillRect(0, 0, w, h);
+      ctx.lineCap = "round";
+      const grow = (x: number, y: number, angle: number, length: number, depth: number) => {
+        const x2 = x + Math.cos(angle) * length;
+        const y2 = y + Math.sin(angle) * length;
+        ctx.lineWidth = depth * 0.55;
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        ctx.lineTo(x2, y2);
+        ctx.stroke();
+        if (depth < 2) return;
+        for (let i = 1; i <= 5; i++) {
+          const t = i / 5.5;
+          for (const side of [-1, 1])
+            grow(x + (x2 - x) * t, y + (y2 - y) * t, angle + side * 1.05, length * 0.4 * (1.12 - t), depth - 1);
+        }
+      };
+      ctx.strokeStyle = "rgb(255 255 255 / 0.5)";
+      const ring = 2 * (w + h);
+      for (let i = 0; i < 26; i++) {
+        let at = ((i + noise(i + 4) * 0.8) / 26) * ring;
+        let [x, y] = [0, 0];
+        if (at < w) x = at;
+        else if ((at -= w) < h) [x, y] = [w, at];
+        else if ((at -= h) < w) [x, y] = [w - at, h];
+        else y = h - (at - w);
+        const inward = Math.atan2(h / 2 - y, w / 2 - x) + (noise(i + 70) - 0.5) * 0.9;
+        grow(x, y, inward, h * (0.16 + noise(i + 20) * 0.17), 3);
+      }
+      for (let i = 0; i < 90; i++) {
+        ctx.fillStyle = `rgb(255 255 255 / ${0.12 + noise(i) * 0.3})`;
+        ctx.beginPath();
+        ctx.arc(noise(i + 200) * w, noise(i + 400) * h, 0.6 + noise(i + 600) * 1.6, 0, 7);
+        ctx.fill();
+      }
+    };
+
+    /* “Hello!” ko‘z oldida yoziladi */
+    const write = (slow: boolean) => {
+      const { clientWidth: w, clientHeight: h } = cv;
+      const k = Math.min((w * 0.8) / 260, (h * 0.66) / 120);
+      const ox = (w - 258 * k) / 2;
+      const oy = (h - 116 * k) / 2;
+      const paths = SCRIBBLE.map((d) => {
+        const p = document.createElementNS("http://www.w3.org/2000/svg", "path");
+        p.setAttribute("d", d);
+        return { p, length: p.getTotalLength() };
+      });
+      const total = paths.reduce((sum, p) => sum + p.length, 0);
+      let done = 0;
+      let index = 0;
+      let spent = 0;
+      let before: { x: number; y: number } | null = null;
+      const move = (goal: number) => {
+        while (done <= goal && index < paths.length) {
+          const { p, length } = paths[index];
+          const at = Math.min(done - spent, length);
+          const q = p.getPointAtLength(at);
+          const now = { x: ox + q.x * k, y: oy + q.y * k };
+          wipe(now.x, now.y, 6.4 * k, before);
+          before = now;
+          if (at >= length) {
+            spent += length;
+            index += 1;
+            before = null;
+          }
+          done = Math.max(done, Math.min(done + 3, spent + (paths[index]?.length ?? 0)));
+          if (before && done - spent >= length) done = spent + length;
+        }
+      };
+      if (!slow) return move(total + 1);
+      let start = 0;
+      const step = (now: number) => {
+        if (dead) return;
+        start ||= now;
+        const t = Math.min((now - start) / 2300, 1);
+        move(t * (total + 1));
+        if (t < 1) raf = requestAnimationFrame(step);
+      };
+      raf = requestAnimationFrame(step);
+    };
+
+    freeze();
+    if (seen) write(!calm());
+
+    /* Artib bo‘lingach, sovuq oynani asta qayta qoplaydi */
+    const refreeze = () => {
+      if (dead) return;
+      cancelAnimationFrame(raf);
+      const fade = calm() ? 0 : 900;
+      const ghost = cv.animate([{ opacity: 1 }, { opacity: 0 }], { duration: fade, fill: "forwards" });
+      ghost.onfinish = () => {
+        if (dead) return;
+        freeze();
+        write(false);
+        ghost.cancel();
+        cv.animate([{ opacity: 0 }, { opacity: 1 }], { duration: fade * 2, easing: "ease-out" });
+      };
+    };
+    cv.addEventListener("refreeze", refreeze);
+    let width = cv.clientWidth;
+    const watch = new ResizeObserver(() => {
+      if (cv.clientWidth === width) return;
+      width = cv.clientWidth;
+      cancelAnimationFrame(raf);
+      freeze();
+      if (seen) write(false);
+    });
+    watch.observe(cv);
+    return () => {
+      dead = true;
+      cancelAnimationFrame(raf);
+      window.clearTimeout(idle.current);
+      watch.disconnect();
+      cv.removeEventListener("refreeze", refreeze);
+    };
+  }, [seen]);
+
+  const rub = (e: ReactPointerEvent<HTMLCanvasElement>) => {
+    if (e.type === "pointermove" && !last.current) return;
+    const r = e.currentTarget.getBoundingClientRect();
+    const now = { x: e.clientX - r.left, y: e.clientY - r.top };
+    wipe(now.x, now.y, Math.max(20, r.width * 0.052));
+    last.current = now;
+    window.clearTimeout(idle.current);
+  };
+  const rest = () => {
+    if (!last.current) return;
+    last.current = null;
+    window.clearTimeout(idle.current);
+    idle.current = window.setTimeout(() => glass.current?.dispatchEvent(new Event("refreeze")), 7000);
+  };
+
+  return (
+    <div className="zm-english">
+      <div ref={box} className="zm-frost">
+        <SnowCap max={16} />
+        <div className="zm-pane">
+          <Room />
+          <canvas
+            ref={glass}
+            role="img"
+            aria-label="Muzlagan oynaga barmoq bilan “Hello!” deb yozilgan"
+            onPointerDown={rub}
+            onPointerMove={rub}
+            onPointerUp={rest}
+            onPointerCancel={rest}
+            onPointerLeave={rest}
+          />
+        </div>
+        <span className="zm-sill" aria-hidden="true">
+          <SnowCap max={12} />
+        </span>
+      </div>
+      <div>
+        <h2>Ingliz tili</h2>
+        <p>Chet tillaridan ingliz tilini bilaman. Oynani barmog‘ingiz bilan arting, ichkarida issiq xona bor.</p>
+      </div>
+    </div>
+  );
+}
+
 /* ==================== PAXTAOBOD (tungi qishloq) ==================== */
 const valley = rolling(214, 15, 1.2);
 const meadow = rolling(292, 12, 3.1);
@@ -939,6 +1282,13 @@ const VALLEY_PINES = forest(21, 30, 74, (x) => valley(x) - 2);
 const MEADOW_PINES = [40, 150, 300, 420, 1020, 1130, 1290, 1400]
   .map((x, i) => pine(x, meadow(x) + 6, 92 + noise(i + 5) * 50))
   .join("");
+
+/* Mo‘rilardan chiqqan tutun: ikki qatlam navbat bilan ko‘tariladi */
+const SMOKE = [0, 1].map((n) =>
+  HOUSES.filter((_, i) => i % 2 === n)
+    .map(({ smoke: [x, y] }) => `M${x - 4} ${y}q-9 -15 2 -27t-1 -28q-8 -13 3 -25q13 11 7 25t1 28t-3 27Z`)
+    .join(""),
+);
 
 function Village() {
   return (
@@ -978,6 +1328,17 @@ function Village() {
           <path d={MEADOW_PINES} fill="#0a2c37" />
           <path d={`${hill(meadow).slice(0, -5)}V421H0Z`} fill="url(#zm-g-meadow)" />
         </svg>
+        {SMOKE.map((d) => (
+          <svg
+            key={d}
+            className="zm-smoke"
+            viewBox="0 0 1440 420"
+            preserveAspectRatio="xMidYMax slice"
+            aria-hidden="true"
+          >
+            <path d={d} fill="#d6eef3" />
+          </svg>
+        ))}
         <div className="zm-board">
           <SnowCap max={20} />
           <b>Paxtaobod</b>
@@ -2092,26 +2453,20 @@ html:has(.zh-lightbox[open]) { overflow: hidden; }
 /* ---------- Osmon ---------- */
 .zh-aurora {
   position: absolute;
-  left: -20%;
-  top: 4%;
-  width: 140%;
-  height: 34%;
-  border-radius: 50%;
-  background: radial-gradient(closest-side, rgb(120 240 205 / 0.34), rgb(90 200 220 / 0.12) 55%, transparent);
-  animation: zh-aurora 15s ease-in-out infinite alternate;
+  left: -25%;
+  top: -3%;
+  width: 150%;
+  height: 46%;
+  opacity: 0.75;
+  animation: zh-aurora 19s ease-in-out infinite alternate;
   will-change: transform, opacity;
 }
-.zh-aurora + .zh-aurora {
-  top: 20%;
-  left: 5%;
-  height: 22%;
-  background: radial-gradient(closest-side, rgb(150 215 255 / 0.32), transparent);
-  animation-duration: 21s;
-  animation-direction: alternate-reverse;
-}
+.zh-aurora + .zh-aurora { top: 11%; height: 36%; animation-duration: 27s; animation-direction: alternate-reverse; }
+.zh .zh-aurora svg { display: block; width: 100%; height: 100%; filter: blur(7px); animation: none; }
 @keyframes zh-aurora {
-  from { opacity: 0.45; transform: translate(-12%, 6%) rotate(-13deg) scaleX(0.8); }
-  to { opacity: 1; transform: translate(12%, -6%) rotate(-7deg) scaleX(1.15); }
+  from { opacity: 0.35; transform: translate(-9%, 3%) rotate(-7deg) scaleY(0.8); }
+  50% { opacity: 0.9; }
+  to { opacity: 0.55; transform: translate(9%, -3%) rotate(-3deg) scaleY(1.15); }
 }
 
 /* Muz harflar: tepasi yorug‘, pasti ko‘kimtir */
@@ -2163,7 +2518,7 @@ html:has(.zh-lightbox[open]) { overflow: hidden; }
   background: linear-gradient(#ff8a68, var(--red) 60%);
   font-size: 1.06rem;
 }
-.zm-age li, .zm-hello, .zm-pitch {
+.zm-age li, .zm-pitch {
   position: relative;
   background: linear-gradient(168deg, #22616f, #13404d 46%, #0d3340);
   box-shadow: inset 0 0 0 1px rgb(214 238 243 / 0.12), inset 0 1px 0 rgb(255 255 255 / 0.28), 0 28px 50px -26px rgb(0 8 14 / 0.9);
@@ -2182,6 +2537,9 @@ html:has(.zh-lightbox[open]) { overflow: hidden; }
 .zm .zh-scene { background: linear-gradient(#041821, #0f3f51 42%, #2f7480 66%, #c79d86 86%, #f3b88f 96%); }
 .zm .zh-near, .zm .zh-front { display: none; }
 .zm .zh-far { opacity: 0.6; }
+.zm .zh-aurora { top: -6%; height: 32%; }
+.zm .zh-aurora + .zh-aurora { top: -4%; height: 26%; }
+.zm .zh-aurora svg { opacity: 0.72; }
 .zm .zh-scene::after {
   content: "";
   position: absolute;
@@ -2277,7 +2635,7 @@ html:has(.zh-lightbox[open]) { overflow: hidden; }
 }
 /* ---------- Paxtaobod ---------- */
 .zm-body > section, .zm-village, .zm-project, .zm-dawn { position: relative; z-index: 2; }
-.zm-village { padding-top: 64px; }
+.zm-village { padding-top: 64px; background: linear-gradient(var(--ground), #0e3c4b 62%, var(--ground)); }
 .zm .zm-village > p {
   width: min(100% - var(--edge) * 2, 25em);
   margin-inline: auto;
@@ -2287,7 +2645,14 @@ html:has(.zh-lightbox[open]) { overflow: hidden; }
   letter-spacing: -0.03em;
   text-wrap: pretty;
 }
-.zm-valley { position: relative; height: clamp(410px, 108vw, 540px); }
+.zm-valley { position: relative; margin-top: -34px; height: clamp(410px, 108vw, 540px); }
+.zm .zm-smoke { opacity: 0; animation: zm-smoke 6s linear infinite; }
+.zm-smoke + .zm-smoke { animation-delay: -3s; }
+@keyframes zm-smoke {
+  from { opacity: 0; transform: translate(0, 12px); }
+  35% { opacity: 0.34; }
+  to { opacity: 0; transform: translate(9px, -20px); }
+}
 .zm-valley > svg { position: absolute; inset: 0; width: 100%; height: 100%; }
 .zm-board {
   position: absolute;
@@ -2531,18 +2896,24 @@ html:has(.zh-lightbox[open]) { overflow: hidden; }
 .zm-garland .zm-ball { transform: translateY(-46px) scale(0.3); opacity: 0; }
 .zm-garland[data-seen="true"] .zm-ball { transform: none; opacity: 1; transition: transform 0.9s calc(var(--n) * 0.09s) var(--spring), opacity 0.2s calc(var(--n) * 0.09s); }
 
-.zm .zm-hello {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 34px;
-  margin-top: 64px;
-  padding: 26px 26px 28px;
-  border-radius: 32px;
+/* ---------- Muzlagan oyna ---------- */
+.zm-english { display: grid; gap: 40px; margin-top: 84px; }
+.zm-english > div:last-child { align-self: center; }
+.zm .zm-english p { max-width: 25em; margin-top: 12px; color: var(--mist); font-size: 1.12rem; text-wrap: pretty; }
+.zm-frost {
+  position: relative;
+  width: 100%;
+  max-width: 104svh;
+  padding: 13px 13px 15px;
+  border-radius: 26px 26px 10px 10px;
+  background: linear-gradient(100deg, #ffe3ca, #ffd0a6 45%, #e0a273);
+  box-shadow: 0 0 90px 4px rgb(255 168 92 / 0.24), 0 34px 54px -28px rgb(0 8 14 / 0.95);
 }
-.zm-hello > .zh-ice { font-size: clamp(3.4rem, 17vw, 6rem); font-weight: 800; line-height: 1.1; letter-spacing: -0.055em; padding-right: 0.06em; }
-.zm-hello p { max-width: 24em; color: var(--mist); }
-.zm-hello p b { display: block; color: var(--snow); font-size: 1.4rem; line-height: 1.3; letter-spacing: -0.03em; }
+.zm-pane { position: relative; overflow: hidden; aspect-ratio: 1.42; border-radius: 15px 15px 4px 4px; background: #c8643a; box-shadow: 0 0 0 3px #a9683f; }
+.zm-room { position: absolute; inset: 0; width: 100%; height: 100%; }
+.zm-pane canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: pan-y; cursor: grab; }
+.zm-pane::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 8px 16px -6px rgb(60 20 8 / 0.65); background: linear-gradient(116deg, transparent 22%, rgb(255 255 255 / 0.16) 22% 31%, transparent 31% 35%, rgb(255 255 255 / 0.1) 35% 38%, transparent 38%); pointer-events: none; }
+.zm-sill { position: absolute; inset: calc(100% - 4px) -9px auto; height: 20px; border-radius: 5px 5px 9px 9px; background: linear-gradient(#ffdcbb, #c98a5a); box-shadow: 0 16px 20px -10px rgb(0 8 14 / 0.8); }
 
 /* ---------- Futbol ---------- */
 .zm-keep { white-space: nowrap; }
@@ -2732,7 +3103,8 @@ html:has(.zh-lightbox[open]) { overflow: hidden; }
   .zm-valley { height: 560px; }
   .zm-project { --s: 500px; padding-top: 90px; }
   .zm .zm-about p, .zm .zm-demo p { font-size: 1.35rem; }
-  .zm .zm-hello { padding: 34px 44px; }
+  .zm-english { grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 64px; margin-top: 120px; }
+  .zm .zm-english p { font-size: 1.35rem; }
 }
 /* Yonboshlatilgan telefon: yosh chapda, tog‘ o‘ngda */
 @media (orientation: landscape) and (max-height: 500px) {
@@ -2745,6 +3117,7 @@ html:has(.zh-lightbox[open]) { overflow: hidden; }
   .zm-age ul { margin-top: 12px; }
   .zm-roll { font-size: 1.7rem; }
   .zm-climb { width: 100%; }
+  .zm-english { grid-template-columns: 104svh minmax(0, 1fr); gap: 34px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -2794,17 +3167,7 @@ export default function News() {
           <section>
             <h2>Biladigan dasturlash tillarim</h2>
             <Garland />
-            <div className="zm-hello">
-              <SnowCap max={16} />
-              <span className="zh-ice" lang="en">
-                Hello!
-                <SnowCap text rate={1.6} />
-              </span>
-              <p>
-                <b>Ingliz tili</b>
-                Chet tillaridan ingliz tilini bilaman.
-              </p>
-            </div>
+            <FrostWindow />
           </section>
 
           <section className="zm-sport">
