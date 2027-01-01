@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState } from "react";
-import type { CSSProperties, PointerEvent as ReactPointerEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { CSSProperties, FormEvent, PointerEvent as ReactPointerEvent } from "react";
 import { Link } from "react-router-dom";
-import { ArrowLeft, ExternalLink, Send } from "lucide-react";
+import { ArrowLeft, ExternalLink, Send, Undo2, X } from "lucide-react";
 import { FaJava } from "react-icons/fa";
 import { SiDjango, SiFlutter, SiGo, SiHtml5, SiPython, SiReact } from "react-icons/si";
 
@@ -1610,6 +1610,533 @@ function Salawat() {
   );
 }
 
+/* ==================== MEHMONLAR OYNASI (Supabase) ==================== */
+/* Bu kalit ochiq kalit: u bilan faqat ko‘rish va yangi iz qo‘shish mumkin, bazadagi qoidalar shuni ta’minlaydi */
+const DB = "https://itazedguodtkvwttombg.supabase.co/rest/v1/oyna?select=id,name,kind,drawing";
+const DB_KEY = "sb_publishable_3lSaiY1bJt9HcM6ktTxd3g_KmuS6CH1";
+const KINDS = ["yurak", "gul", "yulduz", "salom", "xat", "rasm"] as const;
+type Kind = (typeof KINDS)[number];
+type Trace = { id: number; name: string; kind: Kind; drawing: string };
+type Line = number[]; // x, y, x, y ... (0..1000)
+const PAGE = 12;
+
+const askDb = async (query: string, body?: object): Promise<Trace[]> => {
+  const res = await fetch(DB + query, {
+    method: body ? "POST" : "GET",
+    headers: { apikey: DB_KEY, "Content-Type": "application/json", Prefer: "return=representation" },
+    body: body && JSON.stringify(body),
+    signal: AbortSignal.timeout?.(15000),
+  });
+  const data = await res.json().catch(() => null);
+  if (!res.ok) throw new Error(res.status === 422 || res.status === 429 ? data?.message : "");
+  return data;
+};
+
+const caption = (name: string, kind: Kind) => `${name}dan ${kind} qoldi`;
+const unpack = (drawing: string): Line[] => drawing.split(";").map((line) => line.split(" ").map(Number));
+
+/* Chizmani saqlash uchun yozuvga aylantiradi; juda uzun bo‘lsa, nuqtalar siyraklashadi */
+const pack = (lines: Line[]) => {
+  for (let step = 1; ; step++) {
+    const text = lines
+      .map((line) => {
+        const keep: number[] = [];
+        for (let i = 0; i < line.length; i += 2)
+          if ((i / 2) % step === 0 || i === line.length - 2) keep.push(line[i], line[i + 1]);
+        return keep.map((n) => Math.min(Math.max(Math.round(n), 0), 1000)).join(" ");
+      })
+      .join(";");
+    if (text.length <= 12000 || step > 40) return text;
+  }
+};
+
+/* Chizma qaysi o‘lchamda chizilgan bo‘lmasin, oynaning o‘rtasiga sig‘adi */
+const fit = (lines: Line[], w: number, h: number, pad: number) => {
+  let [l, t, r, b] = [1000, 1000, 0, 0];
+  for (const line of lines)
+    for (let i = 0; i < line.length; i += 2) {
+      l = Math.min(l, line[i]);
+      r = Math.max(r, line[i]);
+      t = Math.min(t, line[i + 1]);
+      b = Math.max(b, line[i + 1]);
+    }
+  const k = Math.min((w - pad * 2) / Math.max(r - l, 1), (h - pad * 2) / Math.max(b - t, 1), Math.max(w, h) / 420);
+  const x = w / 2 - ((l + r) / 2) * k;
+  const y = h / 2 - ((t + b) / 2) * k;
+  return lines.map((line) => line.map((n, i) => n * k + (i % 2 ? y : x)));
+};
+
+const smooth = (line: Line) => {
+  const f = (n: number) => n.toFixed(1);
+  let d = `M${f(line[0])} ${f(line[1])}`;
+  for (let i = 2; i < line.length - 2; i += 2)
+    d += `Q${f(line[i])} ${f(line[i + 1])} ${f((line[i] + line[i + 2]) / 2)} ${f((line[i + 1] + line[i + 3]) / 2)}`;
+  return `${d}L${f(line[line.length - 2])} ${f(line[line.length - 1] + 0.1)}`;
+};
+
+/* Hali hech kim iz qoldirmagan bo‘lsa, oynada shu yurak chiziladi */
+const HEART: Line[] = [
+  Array.from({ length: 49 }, (_, i) => {
+    const a = (i / 48) * Math.PI * 2;
+    return [
+      500 + 15 * 16 * Math.sin(a) ** 3,
+      430 - 15 * (13 * Math.cos(a) - 5 * Math.cos(2 * a) - 2 * Math.cos(3 * a) - Math.cos(4 * a)),
+    ];
+  }).flat(),
+];
+
+function Pane({ trace, onOpen }: { trace: Trace; onOpen: () => void }) {
+  const d = useMemo(() => fit(unpack(trace.drawing), 200, 200, 34).map(smooth).join(""), [trace.drawing]);
+  return (
+    <button type="button" className="zm-trace" onClick={onOpen}>
+      <svg viewBox="0 0 200 200" aria-hidden="true">
+        <path d={d} className="zm-trace-wet" />
+        <path d={d} />
+      </svg>
+      <span>{caption(trace.name, trace.kind)}</span>
+    </button>
+  );
+}
+
+function GuestWindow() {
+  const glass = useRef<HTMLCanvasElement>(null);
+  const top = useRef<HTMLDivElement>(null);
+  const field = useRef<HTMLInputElement>(null);
+  const pen = useRef<{ clear: () => void; line: (l: Line, from: number) => void; redraw: (l: Line[]) => void } | null>(
+    null,
+  );
+  const lines = useRef<Line[]>([]);
+  const active = useRef<Line | null>(null);
+  const [mode, setMode] = useState<"show" | "draw" | "sign">("show");
+  const [count, setCount] = useState(0); // chizilgan chiziqlar soni
+  const [traces, setTraces] = useState<Trace[] | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [more, setMore] = useState(false);
+  const [near, setNear] = useState(false);
+  const [show, setShow] = useState({ at: 0, key: 0 }); // hozir oynada chizilayotgan iz
+  const [name, setName] = useState("");
+  const [kind, setKind] = useState<Kind>("rasm");
+  const [sending, setSending] = useState(false);
+  const [problem, setProblem] = useState("");
+  const [thanks, setThanks] = useState(false);
+  const [width, setWidth] = useState(0);
+
+  const load = useCallback(async () => {
+    try {
+      const fresh = await askDb(`&order=id.desc&limit=${PAGE}`);
+      setFailed(false);
+      setTraces((old) => {
+        if (!old) {
+          setMore(fresh.length === PAGE);
+          return fresh;
+        }
+        const known = new Set(fresh.map((t) => t.id));
+        const last = fresh[fresh.length - 1]?.id ?? 0;
+        // Yashirilgan izlar yo‘qoladi, pastda ochilgan eskilari qoladi
+        return [...fresh, ...old.filter((t) => !known.has(t.id) && t.id < last)];
+      });
+    } catch {
+      setFailed(true);
+    }
+  }, []);
+
+  // Oyna ko‘rinib turganda yangi izlar o‘zi keladi
+  useEffect(() => {
+    const io = new IntersectionObserver(([e]) => setNear(e.isIntersecting), { rootMargin: "200px" });
+    if (top.current) io.observe(top.current);
+    return () => io.disconnect();
+  }, []);
+  useEffect(() => {
+    if (!near) return;
+    load();
+    const timer = window.setInterval(() => !document.hidden && load(), 25000);
+    return () => window.clearInterval(timer);
+  }, [near, load]);
+
+  // Qirov bir marta chiziladi, keyin har safar tayyor nusxasi qo‘yiladi
+  useEffect(() => {
+    const cv = glass.current;
+    const ctx = cv?.getContext("2d");
+    if (!cv || !ctx || !near) return;
+    const { clientWidth: w, clientHeight: h } = cv;
+    const k = Math.min(window.devicePixelRatio || 1, 2);
+    const ice = document.createElement("canvas");
+    ice.width = cv.width = Math.round(w * k);
+    ice.height = cv.height = Math.round(h * k);
+    const c = ice.getContext("2d");
+    if (!c) return;
+    c.scale(k, k);
+    ctx.scale(k, k);
+    const veil = c.createRadialGradient(w / 2, h / 2, h * 0.1, w / 2, h / 2, Math.hypot(w, h) * 0.56);
+    veil.addColorStop(0, "#2c6577");
+    veil.addColorStop(0.55, "#4a8799");
+    veil.addColorStop(1, "#b5d8e2");
+    c.fillStyle = veil;
+    c.fillRect(0, 0, w, h);
+    c.lineCap = "round";
+    c.strokeStyle = "rgb(240 251 255 / 0.5)";
+    const size = Math.min(w, h);
+    const fern = (x: number, y: number, angle: number, length: number, depth: number, bend: number) => {
+      const parts = 7;
+      for (let i = 1; i <= parts; i++) {
+        const nx = x + (Math.cos(angle) * length) / parts;
+        const ny = y + (Math.sin(angle) * length) / parts;
+        c.lineWidth = depth * 0.6 * (1.15 - i / parts);
+        c.beginPath();
+        c.moveTo(x, y);
+        c.lineTo(nx, ny);
+        c.stroke();
+        [x, y] = [nx, ny];
+        angle += bend;
+        if (depth > 1)
+          for (const side of [-1, 1])
+            fern(x, y, angle + side * 0.95, length * 0.42 * (1.14 - i / parts), depth - 1, side * 0.07);
+      }
+    };
+    const ring = 2 * (w + h);
+    const ferns = Math.round(ring / 74);
+    for (let i = 0; i < ferns; i++) {
+      let at = ((i + noise(i + 9) * 0.8) / ferns) * ring;
+      let [x, y] = [0, 0];
+      if (at < w) x = at;
+      else if ((at -= w) < h) [x, y] = [w, at];
+      else if ((at -= h) < w) [x, y] = [w - at, h];
+      else y = h - (at - w);
+      const inward = Math.atan2(h / 2 - y, w / 2 - x) + (noise(i + 31) - 0.5) * 1.1;
+      fern(x, y, inward, size * (0.13 + noise(i + 52) * 0.15), 3, (noise(i + 88) - 0.5) * 0.24);
+    }
+    for (let i = 0; i < 150; i++) {
+      c.fillStyle = `rgb(255 255 255 / ${0.1 + noise(i + 5) * 0.28})`;
+      c.beginPath();
+      c.arc(noise(i + 210) * w, noise(i + 430) * h, 0.5 + noise(i + 640) * 1.5, 0, 7);
+      c.fill();
+    }
+
+    const clear = () => {
+      ctx.globalCompositeOperation = "source-over";
+      ctx.clearRect(0, 0, w, h);
+      ctx.drawImage(ice, 0, 0, w, h);
+    };
+    const thick = Math.max(9, size * 0.03);
+    /* Chiziqning from-nuqtasidan oxirigacha qirov eriydi: egri chiziqlar bilan, burchaksiz */
+    const line = (l: Line, from: number) => {
+      ctx.globalCompositeOperation = "destination-out";
+      ctx.lineCap = ctx.lineJoin = "round";
+      const n = l.length / 2;
+      const mid = (i: number): [number, number] =>
+        i < 1 ? [l[0], l[1]] : [(l[i * 2 - 2] + l[i * 2]) / 2, (l[i * 2 - 1] + l[i * 2 + 1]) / 2];
+      for (const [wide, alpha] of [
+        [1.7, 0.16],
+        [1, 1],
+      ]) {
+        ctx.strokeStyle = `rgb(0 0 0 / ${alpha})`;
+        ctx.lineWidth = thick * wide;
+        ctx.beginPath();
+        ctx.moveTo(...mid(Math.max(from, 0)));
+        for (let i = Math.max(from, 0); i < n - 1; i++) ctx.quadraticCurveTo(l[i * 2], l[i * 2 + 1], ...mid(i + 1));
+        if (n === 1) ctx.lineTo(l[0] + 0.1, l[1]);
+        ctx.stroke();
+      }
+      ctx.globalCompositeOperation = "source-over";
+    };
+    const redraw = (all: Line[]) => {
+      clear();
+      const u = Math.max(w, h) / 1000;
+      all.forEach((l) => line([...l.map((v) => v * u), ...l.slice(-2).map((v) => v * u)], 0));
+    };
+    pen.current = { clear, line, redraw };
+    redraw(lines.current);
+  }, [near, width]);
+
+  useEffect(() => {
+    const cv = glass.current;
+    if (!cv) return;
+    const watch = new ResizeObserver(() => setWidth(cv.clientWidth));
+    watch.observe(cv);
+    return () => watch.disconnect();
+  }, []);
+
+  // Hech kim chizmayotganda oynada mehmonlarning izlari birma-bir qayta chiziladi
+  const list = traces ?? [];
+  const now = list.length ? list[show.at % list.length] : null;
+  const picture = now?.drawing;
+  useEffect(() => {
+    const cv = glass.current;
+    if (mode !== "show" || !near || !cv || !pen.current || (traces === null && !failed)) return;
+    const { clientWidth: w, clientHeight: h } = cv;
+    const shape = fit(picture ? unpack(picture) : HEART, w, h, Math.min(w, h) * 0.17);
+    const still = calm();
+    pen.current.clear();
+    if (!still) cv.animate([{ opacity: 0.25 }, { opacity: 1 }], { duration: 700, easing: "ease-out" });
+    const total = shape.reduce((sum, l) => sum + l.length / 2, 0);
+    const time = Math.min(1200 + total * 9, 3600);
+    let raf = 0;
+    let start = 0;
+    let drawn = 0;
+    const step = (t: number) => {
+      start ||= t + 450;
+      const goal = still ? total : Math.min(Math.floor(((t - start) / time) * total), total);
+      let before = 0;
+      for (const l of shape) {
+        const n = l.length / 2;
+        const to = Math.min(goal - before, n);
+        const from = Math.max(drawn - before, 0);
+        if (to > from) pen.current?.line([...l.slice(0, to * 2), ...(to === n ? l.slice(-2) : [])], from - 1);
+        before += n;
+      }
+      drawn = Math.max(drawn, goal);
+      if (drawn < total) raf = requestAnimationFrame(step);
+    };
+    raf = requestAnimationFrame(step);
+    const turn =
+      list.length > 1 ? window.setTimeout(() => setShow((s) => ({ at: s.at + 1, key: s.key + 1 })), time + 5200) : 0;
+    return () => {
+      cancelAnimationFrame(raf);
+      window.clearTimeout(turn);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mode, near, picture, show.key, width, failed, traces === null, list.length > 1]);
+
+  const begin = () => {
+    lines.current = [];
+    active.current = null;
+    setCount(0);
+    setProblem("");
+    setThanks(false);
+    setMode("draw");
+    pen.current?.clear();
+  };
+  const stop = () => {
+    lines.current = [];
+    setCount(0);
+    setMode("show");
+  };
+  const undo = () => {
+    lines.current.pop();
+    setCount(lines.current.length);
+    pen.current?.redraw(lines.current);
+  };
+
+  const spot = (e: { clientX: number; clientY: number }, box: DOMRect) => {
+    const unit = 1000 / Math.max(box.width, box.height);
+    return [
+      Math.min(Math.max((e.clientX - box.left) * unit, 0), box.width * unit),
+      Math.min(Math.max((e.clientY - box.top) * unit, 0), box.height * unit),
+    ];
+  };
+  const scaled = (l: Line, box: DOMRect) => l.map((v) => (v * Math.max(box.width, box.height)) / 1000);
+
+  const down = (e: ReactPointerEvent<HTMLCanvasElement>) => {
+    if (mode !== "draw" || active.current || e.button > 0 || lines.current.length >= 120) return;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    const box = e.currentTarget.getBoundingClientRect();
+    active.current = spot(e, box);
+    pen.current?.line(scaled(active.current, box), 0);
+  };
+  const move = (e: ReactPointerEvent<HTMLCanvasElement>) => {
+    const l = active.current;
+    if (!l || !e.currentTarget.hasPointerCapture(e.pointerId)) return;
+    const box = e.currentTarget.getBoundingClientRect();
+    const all = e.nativeEvent.getCoalescedEvents?.() ?? [];
+    const from = l.length / 2 - 1;
+    for (const p of all.length ? all : [e]) {
+      const [x, y] = spot(p, box);
+      if (Math.hypot(x - l[l.length - 2], y - l[l.length - 1]) > 5) l.push(x, y);
+    }
+    if (l.length / 2 - 1 > from) pen.current?.line(scaled(l, box), from);
+  };
+  const up = (e: ReactPointerEvent<HTMLCanvasElement>) => {
+    const l = active.current;
+    if (!l || !e.currentTarget.hasPointerCapture(e.pointerId)) return;
+    active.current = null;
+    if (l.length === 2) l.push(l[0] + 1, l[1]);
+    const box = e.currentTarget.getBoundingClientRect();
+    pen.current?.line(scaled([...l, ...l.slice(-2)], box), Math.max(l.length / 2 - 2, 0));
+    lines.current.push(l);
+    setCount(lines.current.length);
+  };
+
+  const sign = () => {
+    setMode("sign");
+    window.setTimeout(() => field.current?.focus({ preventScroll: false }), 60);
+  };
+
+  const clean = name.replace(/\s+/g, " ").trim();
+  const send = async (e: FormEvent) => {
+    e.preventDefault();
+    if (sending) return;
+    if (!clean) {
+      setProblem("Ismingizni yozing, iz kimdan qolgani bilinsin.");
+      field.current?.focus();
+      return;
+    }
+    setSending(true);
+    setProblem("");
+    try {
+      const [mine] = await askDb("", { name: clean, kind, drawing: pack(lines.current) });
+      setTraces((old) => [mine, ...(old ?? []).filter((t) => t.id !== mine.id)]);
+      lines.current = [];
+      setCount(0);
+      setShow((s) => ({ at: 0, key: s.key + 1 }));
+      setThanks(true);
+      setMode("show");
+      navigator.vibrate?.([30, 50, 60]);
+      top.current?.scrollIntoView({ behavior: calm() ? "auto" : "smooth", block: "center" });
+    } catch (err) {
+      setProblem(
+        (err instanceof Error && err.message && !(err.name in { TypeError: 1, TimeoutError: 1 }) && err.message) ||
+          "Yuborilmadi. Internetni tekshirib, yana bosing. Chizmangiz joyida turibdi.",
+      );
+    } finally {
+      setSending(false);
+    }
+  };
+
+  const open = (id: number) => {
+    if (mode !== "show") return;
+    setThanks(false);
+    setShow((s) => ({ at: list.findIndex((t) => t.id === id), key: s.key + 1 }));
+    top.current?.scrollIntoView({ behavior: calm() ? "auto" : "smooth", block: "center" });
+  };
+
+  const older = async () => {
+    try {
+      const next = await askDb(`&order=id.desc&limit=${PAGE}&id=lt.${list[list.length - 1].id}`);
+      setTraces([...list, ...next]);
+      setMore(next.length === PAGE);
+    } catch {
+      setFailed(true);
+    }
+  };
+
+  return (
+    <section className="zm-guests">
+      <h2>Oynada iz qoldiring</h2>
+      <p className="zm-guests-lead">
+        Ismingizni yozing yoki Ziyodullo uchun biror narsa chizing. Izingizni saytga kirgan hamma ko‘radi.
+      </p>
+
+      <div ref={top} className="zm-big" data-mode={mode}>
+        <SnowCap max={16} />
+        <div className="zm-big-glass">
+          <i className="zm-big-sun" aria-hidden="true" />
+          <canvas
+            ref={glass}
+            role="img"
+            aria-label={now ? caption(now.name, now.kind) : "Qirov bosgan katta oyna"}
+            onPointerDown={down}
+            onPointerMove={move}
+            onPointerUp={up}
+            onPointerCancel={up}
+            onContextMenu={(e) => mode === "draw" && e.preventDefault()}
+          />
+          {mode === "show" && now && (
+            <p key={show.key} className="zm-big-name">
+              {caption(now.name, now.kind)}
+            </p>
+          )}
+          {mode === "draw" && !count && <p className="zm-big-hint">Barmog‘ingiz bilan shu yerga chizing</p>}
+        </div>
+        <span className="zm-sill" aria-hidden="true">
+          <SnowCap max={12} />
+        </span>
+      </div>
+
+      <div className="zm-easel">
+        {mode === "show" && (
+          <>
+            {thanks && (
+              <p className="zm-thanks" role="status">
+                Rahmat! Izingiz oynada qoldi.
+              </p>
+            )}
+            <button type="button" className="zm-send" onClick={begin}>
+              {thanks ? "Yana chizish" : "Oynaga chizish"}
+            </button>
+          </>
+        )}
+        {mode === "draw" && (
+          <div className="zm-tools">
+            <button type="button" className="zm-tool" onClick={stop}>
+              <X size={20} /> Yopish
+            </button>
+            <button type="button" className="zm-tool" onClick={undo} disabled={!count}>
+              <Undo2 size={20} /> Ortga
+            </button>
+            <button type="button" className="zm-send" onClick={sign} disabled={!count}>
+              Tayyor
+            </button>
+          </div>
+        )}
+        {mode === "sign" && (
+          <form className="zm-sign" onSubmit={send} noValidate>
+            <label htmlFor="zm-who">Bu kimdan?</label>
+            <input
+              ref={field}
+              id="zm-who"
+              value={name}
+              onChange={(e) => {
+                setName(e.target.value);
+                setProblem("");
+              }}
+              maxLength={30}
+              placeholder="Ismingiz"
+              autoComplete="given-name"
+              enterKeyHint="send"
+              aria-invalid={Boolean(problem) && !clean}
+              aria-describedby="zm-problem"
+            />
+            <span id="zm-what">Nima qoldiryapsiz?</span>
+            <div className="zm-kinds" role="group" aria-labelledby="zm-what">
+              {KINDS.map((k) => (
+                <button key={k} type="button" aria-pressed={k === kind} onClick={() => setKind(k)}>
+                  {k[0].toUpperCase() + k.slice(1)}
+                </button>
+              ))}
+            </div>
+            <p className="zm-preview">{caption(clean || "Siz", kind)}</p>
+            <p id="zm-problem" className="zm-problem" role="alert">
+              {problem}
+            </p>
+            <div className="zm-tools">
+              <button type="button" className="zm-tool" onClick={() => setMode("draw")} disabled={sending}>
+                <ArrowLeft size={20} /> Chizmaga
+              </button>
+              <button type="submit" className="zm-send" aria-disabled={sending}>
+                {sending ? "Yuborilmoqda…" : "Oynada qoldirish"}
+              </button>
+            </div>
+          </form>
+        )}
+      </div>
+
+      {list.length > 0 && (
+        <div className="zm-traces">
+          {list.map((t) => (
+            <Pane key={t.id} trace={t} onOpen={() => open(t.id)} />
+          ))}
+        </div>
+      )}
+      {traces?.length === 0 && mode === "show" && (
+        <p className="zm-guests-note">Hali hech kim iz qoldirmagan. Birinchisi siz bo‘ling.</p>
+      )}
+      {failed && (
+        <p className="zm-guests-note" role="status">
+          Izlar yuklanmadi.{" "}
+          <button type="button" onClick={load}>
+            Qayta yuklash
+          </button>
+        </p>
+      )}
+      {more && list.length > 0 && (
+        <button type="button" className="zm-tool zm-older" onClick={older}>
+          Yana ko‘rsatish
+        </button>
+      )}
+    </section>
+  );
+}
+
 /* ==================== LOYIHA (yer usti — React, yer osti — Go) ==================== */
 /* So‘rov chap yo‘lakdan inga tushadi, javob o‘ng yo‘lakdan sahifaga chiqadi. Birliklar: 400 × 640 */
 const curve = (p: number[]) =>
@@ -3078,6 +3605,56 @@ html:has(.zh-lightbox[open]) { overflow: hidden; }
 .zm .zm-send:active { transform: scale(0.95); transition-duration: 0.08s; }
 .zm .zm-send[aria-disabled="true"] { opacity: 0.55; cursor: default; }
 
+/* ---------- Mehmonlar oynasi ---------- */
+.zm-guests { display: grid; justify-items: center; text-align: center; }
+.zm .zm-guests-lead { max-width: 28em; margin-top: 16px; color: var(--mist); font-size: 1.12rem; text-wrap: balance; }
+.zm-big { position: relative; width: 100%; margin-top: 44px; padding: 13px 13px 15px; border-radius: 28px 28px 10px 10px; background: linear-gradient(100deg, #ffe3ca, #ffd0a6 45%, #e0a273); box-shadow: 0 0 110px 6px rgb(255 168 92 / 0.26), 0 34px 54px -28px rgb(0 8 14 / 0.95); scroll-margin: 20px; }
+.zm-big-glass { position: relative; overflow: hidden; aspect-ratio: 4 / 5; width: 100%; max-height: 72svh; border-radius: 17px 17px 4px 4px; background: linear-gradient(#ffe9a8, #ffc061 38%, #ff8a4f 72%, #e2564a); box-shadow: 0 0 0 3px #a9683f; }
+.zm-big-sun { position: absolute; top: 50%; left: 50%; width: 110%; aspect-ratio: 1; margin: -55% 0 0 -55%; background: radial-gradient(closest-side, #fffbe6, rgb(255 244 200 / 0.7) 40%, transparent); animation: zm-big-sun 9s ease-in-out infinite alternate; }
+@keyframes zm-big-sun { from { transform: translate(-12%, 8%); } to { transform: translate(12%, -8%); } }
+.zm-big canvas:not(.zh-cap) { position: absolute; inset: 0; width: 100%; height: 100%; }
+.zm-big[data-mode="draw"] canvas:not(.zh-cap) { touch-action: none; cursor: crosshair; }
+.zm-big-glass::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 8px 18px -6px rgb(40 20 12 / 0.6); background: linear-gradient(116deg, transparent 20%, rgb(255 255 255 / 0.1) 20% 30%, transparent 30% 34%, rgb(255 255 255 / 0.07) 34% 37%, transparent 37%); pointer-events: none; }
+.zm .zm-big-name, .zm .zm-big-hint { position: absolute; z-index: 1; inset: auto 12px 16px; width: fit-content; max-width: calc(100% - 24px); margin-inline: auto; padding: 9px 20px 10px; border-radius: 24px; color: var(--snow); background: rgb(6 32 43 / 0.84); font-size: 1.06rem; font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; pointer-events: none; }
+.zm-big-name { animation: zm-big-name 0.8s 1.5s var(--spring) both; }
+@keyframes zm-big-name { from { opacity: 0; transform: translateY(24px) scale(0.85); } }
+.zm .zm-big-hint { inset: 50% 12px auto; transform: translateY(-50%); animation: zm-big-hint 1.4s ease-in-out infinite alternate; }
+@keyframes zm-big-hint { from { opacity: 0.7; } to { opacity: 1; } }
+.zm-easel { display: grid; justify-items: center; align-content: start; gap: 14px; width: min(100%, 460px); min-height: 100px; margin-top: 40px; }
+.zm-tools { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
+.zm .zm-tool { display: inline-flex; align-items: center; gap: 7px; height: 58px; padding: 0 18px; border-radius: 29px; background: rgb(214 238 243 / 0.13); font-size: 1rem; font-weight: 600; transition: transform 0.45s var(--spring), opacity 0.25s; }
+.zm .zm-tool:active { transform: scale(0.95); }
+@media (max-width: 479px) { .zm-tools { gap: 8px; } .zm .zm-tools .zm-tool { padding: 0 14px; } .zm .zm-tools .zm-send { padding: 0 22px; } }
+.zm .zm-easel button:disabled { opacity: 0.42; cursor: default; }
+.zm .zm-thanks { color: #ffdc9c; font-size: 1.2rem; font-weight: 600; animation: zm-verse 0.6s var(--ease); }
+.zm-sign { display: grid; gap: 12px; width: 100%; text-align: left; animation: zm-verse 0.6s var(--ease); }
+.zm-sign label, .zm-sign > span { font-size: 1.06rem; font-weight: 600; }
+.zm-sign > span { margin-top: 8px; }
+.zm-sign input { width: 100%; height: 58px; padding: 0 20px; border: 2px solid rgb(214 238 243 / 0.3); border-radius: 18px; color: var(--snow); background: rgb(3 20 28 / 0.55); font: inherit; font-size: 1.15rem; font-weight: 500; scroll-margin: 90px; }
+.zm-sign input::placeholder { color: var(--mist); }
+.zm-sign input:focus { border-color: #a6eefb; outline: none; }
+.zm-sign input[aria-invalid="true"] { border-color: #ff9a78; }
+.zm-kinds { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.zm .zm-kinds button { height: 48px; border-radius: 24px; background: rgb(214 238 243 / 0.12); font-weight: 500; transition: transform 0.45s var(--spring), background-color 0.25s, color 0.25s; }
+.zm .zm-kinds button:active { transform: scale(0.95); }
+.zm .zm-kinds [aria-pressed="true"] { color: var(--ground); background: #ffdc9c; font-weight: 600; }
+.zm .zm-preview { margin-top: 10px; color: #ffdc9c; font-family: "Unbounded", sans-serif; font-size: clamp(1.1rem, 5vw, 1.4rem); font-weight: 700; line-height: 1.3; letter-spacing: -0.03em; text-align: center; overflow-wrap: anywhere; }
+.zm .zm-problem { color: #ffb9a3; font-weight: 500; text-align: center; }
+.zm-problem:empty { display: none; }
+/* Hamma izlar: bitta derazaning ko‘zlari */
+.zm-traces { display: grid; grid-template-columns: repeat(2, 1fr); gap: 9px; width: 100%; margin-top: 34px; padding: 11px; border-radius: 24px 24px 12px 12px; background: linear-gradient(100deg, #ffe3ca, #ffd0a6 45%, #e0a273); box-shadow: 0 0 80px 2px rgb(255 168 92 / 0.18), 0 30px 50px -28px rgb(0 8 14 / 0.9); }
+.zm .zm-trace { position: relative; overflow: hidden; display: flex; flex-direction: column; min-width: 0; border-radius: 13px; background: radial-gradient(circle at 50% 42%, #2c6577 10%, #4a8799 62%, #a9d0dc); box-shadow: 0 0 0 2px #a9683f; }
+.zm-trace svg { display: block; width: 100%; height: auto; aspect-ratio: 1; transition: transform 0.5s var(--spring); }
+.zm-trace:active svg { transform: scale(0.94); }
+.zm-trace path { fill: none; stroke: #ffe2a0; stroke-width: 6.5; stroke-linecap: round; stroke-linejoin: round; }
+.zm-trace .zm-trace-wet { stroke: #ff9a52; stroke-width: 12; opacity: 0.4; }
+.zm-trace > span { display: grid; flex: 1; place-items: center; min-height: 52px; padding: 7px 10px 8px; background: #0a2630; font-size: 0.94rem; font-weight: 500; line-height: 1.3; overflow-wrap: anywhere; }
+.zm .zm-guests-note { margin-top: 26px; color: var(--mist); }
+.zm .zm-guests-note button { color: var(--snow); text-decoration: underline; text-underline-offset: 4px; }
+.zm .zm-older { margin-top: 24px; }
+@media (min-width: 600px) { .zm-big-glass { aspect-ratio: 16 / 10; } .zm-traces { grid-template-columns: repeat(3, 1fr); } }
+@media (min-width: 960px) { .zm-big { width: min(100%, 980px); } .zm-big-glass { aspect-ratio: 16 / 9; } .zm-traces { grid-template-columns: repeat(4, 1fr); } }
+
 /* ---------- Tong ---------- */
 .zm-dawn {
   display: flex;
@@ -3495,6 +4072,8 @@ export default function News() {
             <p>Eng sevimli sport turim futbol. To‘pni darvoza tomon suring yoki nishonni bosing.</p>
             <Pitch />
           </section>
+
+          <GuestWindow />
         </div>
         <Dawn />
       </main>

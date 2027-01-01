@@ -1,0 +1,17 @@
+# Supabase bepul tarifda uzoq ishlatilmagan loyihani to'xtatib qo'yadi.
+# Shu vazifa haftasiga ikki marta bazadan bitta qator o'qiydi, baza uxlab qolmaydi.
+name: Baza uxlab qolmasin
+on:
+  schedule:
+    - cron: "17 3 * * 1,4"
+  workflow_dispatch:
+permissions: {}
+jobs:
+  uygot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: >
+          curl --fail --silent --show-error --retry 5 --retry-all-errors --retry-delay 10
+          -H "apikey: sb_publishable_3lSaiY1bJt9HcM6ktTxd3g_KmuS6CH1"
+          "https://itazedguodtkvwttombg.supabase.co/rest/v1/oyna?select=id&limit=1"
