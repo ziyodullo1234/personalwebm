@@ -1174,7 +1174,9 @@ function FrostWindow() {
   return (
     <div className="zm-english">
       <div ref={box} className="zm-frost">
-        <SnowCap max={16} />
+        <span className="zm-big-top">
+          <SnowCap max={16} />
+        </span>
         <div className="zm-pane">
           <Room />
           <canvas
@@ -1188,9 +1190,6 @@ function FrostWindow() {
             onPointerLeave={rest}
           />
         </div>
-        <span className="zm-sill" aria-hidden="true">
-          <SnowCap max={12} />
-        </span>
       </div>
       <div>
         <h2>Ingliz tili</h2>
@@ -1638,6 +1637,132 @@ const smooth = (line: Line) => {
 };
 
 /* Hali hech kim iz qoldirmagan bo‘lsa, oynada shu yurak chiziladi */
+/* Chiziqning boshidan berilgan masofagacha bo‘lgan qismi: oxirgi nuqta ham aniq hisoblanadi, sakramaydi */
+const reachOf = (l: Line) => {
+  let sum = 0;
+  for (let i = 2; i < l.length; i += 2) sum += Math.hypot(l[i] - l[i - 2], l[i + 1] - l[i - 1]);
+  return sum;
+};
+const upTo = (l: Line, far: number): Line => {
+  const out = [l[0], l[1]];
+  for (let i = 2; i < l.length; i += 2) {
+    const d = Math.hypot(l[i] - l[i - 2], l[i + 1] - l[i - 1]);
+    if (d >= far) {
+      const k = d ? far / d : 0;
+      out.push(l[i - 2] + (l[i] - l[i - 2]) * k, l[i - 1] + (l[i + 1] - l[i - 1]) * k);
+      break;
+    }
+    far -= d;
+    out.push(l[i], l[i + 1]);
+  }
+  return out;
+};
+
+/* Chizayotgan joydan muz uchqunlari sochiladi. Uchqun tugasa, hisob ham to‘xtaydi */
+function glitter(cv: HTMLCanvasElement) {
+  const ctx = cv.getContext("2d");
+  if (!ctx || calm()) return null;
+  type Bit = { x: number; y: number; vx: number; vy: number; r: number; age: number; life: number; gold: boolean };
+  let bits: Bit[] = [];
+  let tip: { x: number; y: number; on: number } | null = null;
+  let raf = 0;
+  let before = 0;
+  const k = 1; // nur yumshoq, mayda nuqta kerak emas: telefonga 4 barobar yengil
+  // Nur bir marta chiziladi, keyin tayyor surati qo‘yiladi
+  const lamp = (color: string) => {
+    const c = document.createElement("canvas");
+    c.width = c.height = 64;
+    const g = c.getContext("2d")!;
+    const glow = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+    glow.addColorStop(0, "#fff");
+    glow.addColorStop(0.16, `rgb(${color} / 0.9)`);
+    glow.addColorStop(0.45, `rgb(${color} / 0.22)`);
+    glow.addColorStop(1, `rgb(${color} / 0)`);
+    g.fillStyle = glow;
+    g.fillRect(0, 0, 64, 64);
+    return c;
+  };
+  // Keyingi kadrda faqat nur tushgan joy o‘chiriladi
+  let dirty = [1e5, 1e5, -1, -1];
+  const put = (img: HTMLCanvasElement, x: number, y: number, s: number) => {
+    const [l, t, d] = [Math.floor((x - s) * k), Math.floor((y - s) * k), Math.ceil(s * 2 * k)];
+    ctx.drawImage(img, l, t, d, d);
+    dirty = [Math.min(dirty[0], l), Math.min(dirty[1], t), Math.max(dirty[2], l + d), Math.max(dirty[3], t + d)];
+  };
+  const gold = lamp("255 214 130");
+  const ice = lamp("190 214 255");
+  const step = (now: number) => {
+    const dt = Math.min((now - (before || now)) / 1000, 0.05);
+    before = now;
+    if (dirty[2] > dirty[0]) ctx.clearRect(dirty[0], dirty[1], dirty[2] - dirty[0], dirty[3] - dirty[1]);
+    dirty = [1e5, 1e5, -1, -1];
+    ctx.globalCompositeOperation = "lighter";
+    bits = bits.filter((b) => (b.age += dt) < b.life);
+    for (const b of bits) {
+      b.vy += 190 * dt;
+      b.vx *= 1 - 1.4 * dt;
+      b.x += b.vx * dt;
+      b.y += b.vy * dt;
+      const left = 1 - b.age / b.life;
+      ctx.globalAlpha = left * (0.65 + 0.35 * Math.sin(b.age * 26 + b.r * 9));
+      const s = b.r * (0.5 + left * 0.5);
+      put(b.gold ? gold : ice, b.x, b.y, s);
+    }
+    if (tip) {
+      tip.on -= dt * 3.2;
+      if (tip.on > 0) {
+        const s = 30 + 5 * Math.sin(now / 70);
+        ctx.globalAlpha = Math.min(1, tip.on * 1.6);
+        put(gold, tip.x, tip.y, s);
+      } else tip = null;
+    }
+    ctx.globalAlpha = 1;
+    raf = bits.length || tip ? requestAnimationFrame(step) : 0;
+    if (!raf) before = 0;
+  };
+  const wake = () => {
+    if (cv.width !== Math.round(cv.clientWidth * k)) cv.width = Math.round(cv.clientWidth * k);
+    if (cv.height !== Math.round(cv.clientHeight * k)) cv.height = Math.round(cv.clientHeight * k);
+    if (!raf) raf = requestAnimationFrame(step);
+  };
+  const toss = (x: number, y: number, count: number, force: number) => {
+    for (let i = 0; i < count && bits.length < 170; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const v = force * (0.25 + Math.random() * 0.75);
+      const life = 0.55 + Math.random() * 0.8;
+      bits.push({
+        x,
+        y,
+        vx: Math.cos(a) * v,
+        vy: Math.sin(a) * v - 46,
+        r: 3 + Math.random() * 7,
+        age: 0,
+        life,
+        gold: Math.random() < 0.6,
+      });
+    }
+    wake();
+  };
+  return {
+    follow: (x: number, y: number) => {
+      const went = tip ? Math.hypot(x - tip.x, y - tip.y) : 12;
+      tip = { x, y, on: 1 };
+      toss(x, y, Math.random() < went / 9 ? 1 + Math.floor(went / 26) : 0, 74);
+    },
+    burst: (l: Line) => {
+      const gap = Math.max(2, Math.ceil(l.length / 2 / 16) * 2);
+      for (let i = 0; i < l.length; i += gap) toss(l[i], l[i + 1], 2, 120);
+    },
+    stop: () => {
+      cancelAnimationFrame(raf);
+      raf = 0;
+      bits = [];
+      tip = null;
+      ctx.clearRect(0, 0, cv.width, cv.height);
+    },
+  };
+}
+
 const HEART: Line[] = [
   Array.from({ length: 49 }, (_, i) => {
     const a = (i / 48) * Math.PI * 2;
@@ -1859,9 +1984,15 @@ function GuestWindow() {
   const studio = useRef<HTMLDivElement>(null);
   const newest = useRef(-1);
   const field = useRef<HTMLInputElement>(null);
-  const pen = useRef<{ clear: () => void; line: (l: Line, from: number) => void; redraw: (l: Line[]) => void } | null>(
-    null,
-  );
+  const pen = useRef<{
+    clear: () => void;
+    live: (l: Line) => void; // hali tugamagan chiziq, har kadrda qaytadan butun chiziladi
+    bake: (l: Line) => void; // tugagan chiziq oynada qoladi
+    redraw: (l: Line[]) => void;
+  } | null>(null);
+  const dust = useRef<HTMLCanvasElement>(null);
+  const shine = useRef<ReturnType<typeof glitter>>(null);
+  const frame = useRef(0);
   const lines = useRef<Line[]>([]);
   const active = useRef<Line | null>(null);
   const [mode, setMode] = useState<"show" | "draw" | "sign">("show");
@@ -2023,7 +2154,7 @@ function GuestWindow() {
         c.stroke();
         [x, y] = [nx, ny];
         angle += bend;
-        if (depth > 1)
+        if (depth > 1 && i < parts)
           for (const side of [-1, 1])
             fern(x, y, angle + side * 0.95, length * 0.42 * (1.14 - i / parts), depth - 1, side * 0.07);
       }
@@ -2047,39 +2178,85 @@ function GuestWindow() {
       c.fill();
     }
 
-    const clear = () => {
+    // Tugagan chiziqlar shu nusxada turadi, ustiga faqat chizilayotgani qo‘shiladi
+    const kept = document.createElement("canvas");
+    kept.width = cv.width;
+    kept.height = cv.height;
+    const q = kept.getContext("2d");
+    if (!q) return;
+    q.scale(k, k);
+    const show = () => {
+      ctx.globalCompositeOperation = "copy";
+      ctx.drawImage(kept, 0, 0, w, h);
       ctx.globalCompositeOperation = "source-over";
-      ctx.clearRect(0, 0, w, h);
-      ctx.drawImage(ice, 0, 0, w, h);
+    };
+    const clean = () => {
+      q.globalCompositeOperation = "copy";
+      q.drawImage(ice, 0, 0, w, h);
+      q.globalCompositeOperation = "source-over";
     };
     const thick = Math.max(9, side * 0.03);
-    /* Chiziqning from-nuqtasidan oxirigacha qirov eriydi: egri chiziqlar bilan, burchaksiz */
-    const line = (l: Line, from: number) => {
-      ctx.globalCompositeOperation = "destination-out";
-      ctx.lineCap = ctx.lineJoin = "round";
+    /* Butun chiziq bitta yo‘l bo‘lib eriydi: chokka o‘xshash izlar qolmaydi, uchi barmoqqacha yetadi */
+    const melt = (c: CanvasRenderingContext2D, l: Line) => {
       const n = l.length / 2;
-      const mid = (i: number): [number, number] =>
-        i < 1 ? [l[0], l[1]] : [(l[i * 2 - 2] + l[i * 2]) / 2, (l[i * 2 - 1] + l[i * 2 + 1]) / 2];
-      for (const [wide, alpha] of [
-        [1.7, 0.16],
-        [1, 1],
-      ]) {
-        ctx.strokeStyle = `rgb(0 0 0 / ${alpha})`;
-        ctx.lineWidth = thick * wide;
-        ctx.beginPath();
-        ctx.moveTo(...mid(Math.max(from, 0)));
-        for (let i = Math.max(from, 0); i < n - 1; i++) ctx.quadraticCurveTo(l[i * 2], l[i * 2 + 1], ...mid(i + 1));
-        if (n === 1) ctx.lineTo(l[0] + 0.1, l[1]);
-        ctx.stroke();
+      const road = new Path2D();
+      road.moveTo(l[0], l[1]);
+      for (let i = 1; i < n - 1; i++)
+        road.quadraticCurveTo(l[i * 2], l[i * 2 + 1], (l[i * 2] + l[i * 2 + 2]) / 2, (l[i * 2 + 1] + l[i * 2 + 3]) / 2);
+      road.lineTo(l[n * 2 - 2] + (n === 1 ? 0.1 : 0), l[n * 2 - 1]);
+      c.lineCap = c.lineJoin = "round";
+      const pass = (mode: GlobalCompositeOperation, color: string, wide: number) => {
+        c.globalCompositeOperation = mode;
+        c.strokeStyle = color;
+        c.lineWidth = thick * wide;
+        c.stroke(road);
+      };
+      pass("destination-out", "rgb(0 0 0 / 0.08)", 2.7);
+      pass("destination-out", "rgb(0 0 0 / 0.12)", 1.95);
+      pass("source-atop", "rgb(232 241 255 / 0.62)", 1.28); // erigan joyning yaltiroq qirrasi
+      pass("destination-out", "#000", 1);
+      c.globalCompositeOperation = "source-over";
+    };
+    const clear = () => {
+      clean();
+      show();
+    };
+    // Faqat chizilayotgan joy yangilanadi: butun oynani har kadrda chizish telefonga og‘ir
+    const live = (l: Line) => {
+      let [x0, y0, x1, y1] = [w, h, 0, 0];
+      for (let i = 0; i < l.length; i += 2) {
+        x0 = Math.min(x0, l[i]);
+        x1 = Math.max(x1, l[i]);
+        y0 = Math.min(y0, l[i + 1]);
+        y1 = Math.max(y1, l[i + 1]);
       }
-      ctx.globalCompositeOperation = "source-over";
+      const edge = thick * 2;
+      const px = Math.max(0, Math.floor((x0 - edge) * k));
+      const py = Math.max(0, Math.floor((y0 - edge) * k));
+      const pw = Math.min(cv.width, Math.ceil((x1 + edge) * k)) - px;
+      const ph = Math.min(cv.height, Math.ceil((y1 + edge) * k)) - py;
+      if (pw > 0 && ph > 0) {
+        ctx.clearRect(px / k, py / k, pw / k, ph / k);
+        ctx.drawImage(kept, px, py, pw, ph, px / k, py / k, pw / k, ph / k);
+      }
+      melt(ctx, l);
+    };
+    const bake = (l: Line) => {
+      melt(q, l);
+      show();
     };
     const redraw = (all: Line[]) => {
-      clear();
+      clean();
       const u = Math.max(w, h) / 1000;
-      all.forEach((l) => line([...l.map((v) => v * u), ...l.slice(-2).map((v) => v * u)], 0));
+      all.forEach((l) =>
+        melt(
+          q,
+          l.map((v) => v * u),
+        ),
+      );
+      show();
     };
-    pen.current = { clear, line, redraw };
+    pen.current = { clear, live, bake, redraw };
     // Telefon aylantirilsa, chizma yangi o‘lchamga moslanadi
     const u = Math.max(w, h) / 1000;
     if (lines.current.some((l) => l.some((v, i) => v * u > (i % 2 ? h : w) + 1)))
@@ -2093,6 +2270,15 @@ function GuestWindow() {
     const watch = new ResizeObserver(() => cv.clientWidth && setSize(`${cv.clientWidth}x${cv.clientHeight}`));
     watch.observe(cv);
     return () => watch.disconnect();
+  }, []);
+
+  useEffect(() => {
+    if (dust.current) shine.current = glitter(dust.current);
+    return () => {
+      shine.current?.stop();
+      cancelAnimationFrame(frame.current);
+      frame.current = 0;
+    };
   }, []);
 
   // Kimdir yangi iz qoldirsa, u darrov katta oynada chiziladi
@@ -2148,25 +2334,31 @@ function GuestWindow() {
     const shape = fit(picture ? unpack(picture) : HEART, w, h, Math.min(w, h) * 0.17);
     const still = calm();
     pen.current.clear();
-    if (!still) cv.animate([{ opacity: 0.25 }, { opacity: 1 }], { duration: 700, easing: "ease-out" });
-    const total = shape.reduce((sum, l) => sum + l.length / 2, 0);
-    const time = Math.min(1200 + total * 9, 3600);
+    if (!still) cv.animate([{ opacity: 0.2 }, { opacity: 1 }], { duration: 900, easing: "ease-out" });
+    const spans = shape.map(reachOf);
+    const total = spans.reduce((sum, d) => sum + d, 0) || 1;
+    const time = Math.min(1300 + (total / Math.max(w, h)) * 620, 4200);
+    const sparks = shine.current;
     let raf = 0;
     let start = 0;
-    let drawn = 0;
+    let at = 0; // nechanchi chiziq chizilyapti
+    let done = 0; // tugagan chiziqlar uzunligi
     const step = (t: number) => {
       start ||= t + 450;
-      const goal = still ? total : Math.min(Math.floor(((t - start) / time) * total), total);
-      let before = 0;
-      for (const l of shape) {
-        const n = l.length / 2;
-        const to = Math.min(goal - before, n);
-        const from = Math.max(drawn - before, 0);
-        if (to > from) pen.current?.line([...l.slice(0, to * 2), ...(to === n ? l.slice(-2) : [])], from - 1);
-        before += n;
+      const k = still ? 1 : Math.min(Math.max((t - start) / time, 0), 1);
+      // Sekin boshlanib, sekin tugaydi: qo‘l bilan chizilgandek
+      const goal = total * (k < 0.5 ? 2 * k * k : 1 - 2 * (1 - k) ** 2);
+      while (at < shape.length && (k === 1 || goal >= done + spans[at])) {
+        pen.current?.bake(shape[at]);
+        done += spans[at++];
       }
-      drawn = Math.max(drawn, goal);
-      if (drawn < total) raf = requestAnimationFrame(step);
+      if (at < shape.length && goal > done) {
+        const part = upTo(shape[at], goal - done);
+        pen.current?.live(part);
+        sparks?.follow(part[part.length - 2], part[part.length - 1]);
+      }
+      if (at < shape.length) raf = requestAnimationFrame(step);
+      else if (!still) shape.forEach((l) => sparks?.burst(l));
     };
     raf = requestAnimationFrame(step);
     const turn =
@@ -2174,6 +2366,7 @@ function GuestWindow() {
     return () => {
       cancelAnimationFrame(raf);
       window.clearTimeout(turn);
+      sparks?.stop();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mode, near, picture, show.key, size, failed, traces === null, list.length > 1]);
@@ -2209,24 +2402,37 @@ function GuestWindow() {
   };
   const scaled = (l: Line, box: DOMRect) => l.map((v) => (v * Math.max(box.width, box.height)) / 1000);
 
+  // Barmoq bir kadrda necha marta qimirlasa ham, oyna bir marta chiziladi
+  const follow = (box: DOMRect) => {
+    if (frame.current) return;
+    frame.current = requestAnimationFrame(() => {
+      frame.current = 0;
+      const l = active.current && scaled(active.current, box);
+      if (!l) return;
+      pen.current?.live(l);
+      shine.current?.follow(l[l.length - 2], l[l.length - 1]);
+    });
+  };
+
   const down = (e: ReactPointerEvent<HTMLCanvasElement>) => {
     if (mode !== "draw" || active.current || e.button > 0 || lines.current.length >= 120) return;
     e.currentTarget.setPointerCapture(e.pointerId);
     const box = e.currentTarget.getBoundingClientRect();
     active.current = spot(e, box);
-    pen.current?.line(scaled(active.current, box), 0);
+    e.currentTarget.parentElement?.setAttribute("data-busy", "");
+    follow(box);
   };
   const move = (e: ReactPointerEvent<HTMLCanvasElement>) => {
     const l = active.current;
     if (!l || !e.currentTarget.hasPointerCapture(e.pointerId)) return;
     const box = e.currentTarget.getBoundingClientRect();
     const all = e.nativeEvent.getCoalescedEvents?.() ?? [];
-    const from = l.length / 2 - 1;
+    const from = l.length;
     for (const p of all.length ? all : [e]) {
       const [x, y] = spot(p, box);
-      if (Math.hypot(x - l[l.length - 2], y - l[l.length - 1]) > 5) l.push(x, y);
+      if (Math.hypot(x - l[l.length - 2], y - l[l.length - 1]) > 4) l.push(x, y);
     }
-    if (l.length / 2 - 1 > from) pen.current?.line(scaled(l, box), from);
+    if (l.length > from) follow(box);
   };
   const up = (e: ReactPointerEvent<HTMLCanvasElement>) => {
     const l = active.current;
@@ -2234,7 +2440,8 @@ function GuestWindow() {
     active.current = null;
     if (l.length === 2) l.push(l[0] + 1, l[1]);
     const box = e.currentTarget.getBoundingClientRect();
-    pen.current?.line(scaled([...l, ...l.slice(-2)], box), Math.max(l.length / 2 - 2, 0));
+    pen.current?.bake(scaled(l, box));
+    e.currentTarget.parentElement?.removeAttribute("data-busy");
     lines.current.push(l);
     setCount(lines.current.length);
   };
@@ -2302,7 +2509,9 @@ function GuestWindow() {
       <div ref={top} className="zm-hold">
         <div ref={studio} className="zm-studio" data-open={opened} data-mode={mode}>
           <div className="zm-big" data-mode={mode}>
-            <SnowCap max={16} />
+            <span className="zm-big-top">
+              <SnowCap max={16} />
+            </span>
             <div className="zm-big-glass">
               <i className="zm-big-sun" aria-hidden="true" />
               <canvas
@@ -2315,6 +2524,7 @@ function GuestWindow() {
                 onPointerCancel={up}
                 onContextMenu={(e) => mode === "draw" && e.preventDefault()}
               />
+              <canvas ref={dust} className="zm-big-dust" aria-hidden="true" />
               {mode === "show" && now && (
                 <p key={show.key} className="zm-big-name">
                   {caption(now.name, now.kind)}
@@ -2322,9 +2532,6 @@ function GuestWindow() {
               )}
               {mode === "draw" && !count && <p className="zm-big-hint">Barmog‘ingiz bilan shu yerga chizing</p>}
             </div>
-            <span className="zm-sill" aria-hidden="true">
-              <SnowCap max={12} />
-            </span>
           </div>
 
           <div className="zm-easel">
@@ -3127,17 +3334,27 @@ html:has(.zh) { background: #00136b; }
 /* ---------- Mehmonlar oynasi ---------- */
 .zm-guests { display: grid; justify-items: center; text-align: center; }
 .zm .zm-guests-lead { max-width: 28em; margin-top: 16px; color: var(--mist); font-size: 1.12rem; text-wrap: balance; }
-.zm-big { position: relative; width: 100%; margin-top: 44px; padding: 13px 13px 15px; border-radius: 28px 28px 10px 10px; background: linear-gradient(100deg, #ffe3ca, #ffd0a6 45%, #e0a273); box-shadow: 0 0 110px 6px rgb(255 168 92 / 0.26), 0 34px 54px -28px rgb(0 12 80 / 0.95); scroll-margin: 20px; }
-.zm-big-glass { position: relative; overflow: hidden; aspect-ratio: 4 / 5; width: 100%; max-height: 72svh; border-radius: 17px 17px 4px 4px; background: linear-gradient(#ffe9a8, #ffc061 38%, #ff8a4f 72%, #e2564a); box-shadow: 0 0 0 3px #a9683f; }
-.zm-big-sun { position: absolute; top: 50%; left: 50%; width: 110%; aspect-ratio: 1; margin: -55% 0 0 -55%; background: radial-gradient(closest-side, #fffbe6, rgb(255 244 200 / 0.7) 40%, transparent); animation: zm-big-sun 9s ease-in-out infinite alternate; }
-@keyframes zm-big-sun { from { transform: translate(-12%, 8%); } to { transform: translate(12%, -8%); } }
+/* Oyna ramkasi: bosh sahifadagi rasm kabi burchaklari kesilgan, yo‘nilgan muz */
+.zm-big, .zm-frost { --c: clamp(26px, 6vw, 46px); --bevel: polygon(var(--c) 0, calc(100% - var(--c)) 0, 100% var(--c), 100% calc(100% - var(--c)), calc(100% - var(--c)) 100%, var(--c) 100%, 0 calc(100% - var(--c)), 0 var(--c)); }
+.zm-big { position: relative; isolation: isolate; width: 100%; margin-top: 44px; padding: 15px; scroll-margin: 20px; }
+.zm-big::before, .zm-frost::before { content: ""; position: absolute; z-index: -1; inset: 0; clip-path: var(--bevel); background: conic-gradient(from 45deg at 50% 50%, #7f9bff 0 45deg, #4a6af0 0 135deg, #3350d6 0 180deg, #5d7cff 0 225deg, #8ea8ff 0 270deg, #c3d1ff 0 315deg, #e6edff 0); }
+.zm-big::after { content: ""; position: absolute; z-index: -2; inset: -16%; background: radial-gradient(closest-side, rgb(96 130 255 / 0.55), rgb(96 130 255 / 0)); pointer-events: none; animation: zm-aura 6s ease-in-out infinite alternate; }
+@keyframes zm-aura { from { opacity: 0.55; transform: scale(0.94); } to { opacity: 1; transform: scale(1.03); } }
+.zm-big-top { position: absolute; z-index: 2; top: 0; left: var(--c); right: var(--c); height: 30px; pointer-events: none; }
+.zm-big-glass { --c: clamp(20px, 5.2vw, 39px); position: relative; overflow: hidden; aspect-ratio: 4 / 5; width: 100%; max-height: 72svh; clip-path: polygon(var(--c) 0, calc(100% - var(--c)) 0, 100% var(--c), 100% calc(100% - var(--c)), calc(100% - var(--c)) 100%, var(--c) 100%, 0 calc(100% - var(--c)), 0 var(--c)); background: #ffd98a; }
+/* Erigan joydan ko‘rinadigan jonli nur: sekin aylanib, rangi o‘zgarib turadi */
+.zm-big-sun { position: absolute; top: 50%; left: 50%; width: max(150%, 130svh); aspect-ratio: 1; transform: translate(-50%, -50%); background: conic-gradient(#fff6d8, #ffd166, #ffab7a, #ffd9ec, #d8e6ff, #fff1b8, #ffc15e, #fff6d8); animation: zm-big-sun 14s linear infinite; }
+@keyframes zm-big-sun { to { transform: translate(-50%, -50%) rotate(360deg); } }
+.zm-big canvas.zm-big-dust { pointer-events: none; }
 .zm-big canvas:not(.zh-cap) { position: absolute; inset: 0; width: 100%; height: 100%; }
 .zm-big[data-mode="draw"] canvas:not(.zh-cap) { touch-action: none; cursor: crosshair; }
-.zm-big-glass::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 8px 18px -6px rgb(40 20 12 / 0.6); background: linear-gradient(116deg, transparent 20%, rgb(255 255 255 / 0.1) 20% 30%, transparent 30% 34%, rgb(255 255 255 / 0.07) 34% 37%, transparent 37%); pointer-events: none; }
+.zm-big-glass::after { content: ""; position: absolute; inset: -10% auto -10% -60%; width: 46%; background: linear-gradient(90deg, transparent, rgb(255 255 255 / 0.05) 20%, rgb(255 255 255 / 0.2) 60%, rgb(255 255 255 / 0.04) 62%, rgb(255 255 255 / 0.1) 80%, transparent); transform: skewX(-20deg); pointer-events: none; animation: zm-big-glare 9s 2s cubic-bezier(0.5, 0, 0.3, 1) infinite; }
+@keyframes zm-big-glare { 0% { transform: translateX(0) skewX(-20deg); } 45%, 100% { transform: translateX(420%) skewX(-20deg); } }
 .zm .zm-big-name, .zm .zm-big-hint { position: absolute; z-index: 1; inset: auto 12px 16px; width: fit-content; max-width: calc(100% - 24px); margin-inline: auto; padding: 9px 20px 10px; border-radius: 24px; color: var(--snow); background: rgb(0 19 107 / 0.84); font-size: 1.06rem; font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; pointer-events: none; }
 .zm-big-name { animation: zm-big-name 0.8s 1.5s var(--spring) both; }
 @keyframes zm-big-name { from { opacity: 0; transform: translateY(24px) scale(0.85); } }
 .zm .zm-big-hint { inset: 50% 12px auto; transform: translateY(-50%); animation: zm-big-hint 1.4s ease-in-out infinite alternate; }
+[data-busy] .zm-big-hint { visibility: hidden; }
 @keyframes zm-big-hint { from { opacity: 0.7; } to { opacity: 1; } }
 .zm-hold { width: 100%; }
 .zm-studio { display: grid; justify-items: center; }
@@ -3164,18 +3381,18 @@ html:has(.zh) { background: #00136b; }
 .zm-problem:empty { display: none; }
 /* Chizish paytida: butun ekran */
 html:has(.zm-studio[data-open="true"]) { overflow: hidden; overscroll-behavior: none; }
-.zm-studio[data-open="true"] { position: fixed; z-index: 60; inset: 0; display: flex; flex-direction: column; align-items: center; gap: 14px; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; padding: calc(12px + env(safe-area-inset-top)) 12px calc(14px + env(safe-area-inset-bottom)); border: 0; overflow: hidden; overscroll-behavior: none; color: var(--snow); background: radial-gradient(110% 60% at 50% 40%, #3a2a2c, #06186c 70%, #011261); text-align: center; animation: zm-studio 0.35s ease-out; }
+.zm-studio[data-open="true"] { position: fixed; z-index: 60; inset: 0; display: flex; flex-direction: column; align-items: center; gap: 14px; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; padding: calc(12px + env(safe-area-inset-top)) 12px calc(14px + env(safe-area-inset-bottom)); border: 0; overflow: hidden; overscroll-behavior: none; color: var(--snow); background: radial-gradient(110% 60% at 50% 40%, #2a44c4, #06186c 70%, #011261); text-align: center; animation: zm-studio 0.35s ease-out; }
 @keyframes zm-studio { from { opacity: 0; } }
-[data-open="true"] .zm-big { flex: 1; display: flex; width: 100%; min-height: 0; margin: 0; padding: 10px; border-radius: 26px; animation: zm-wide 0.55s var(--ease); }
+[data-open="true"] .zm-big { flex: 1; display: flex; width: 100%; min-height: 0; margin: 0; padding: 12px; animation: zm-wide 0.55s var(--ease); }
 @keyframes zm-wide { from { transform: scale(0.86); } }
-[data-open="true"] .zm-big-glass { flex: 1; height: auto; max-height: none; aspect-ratio: auto; border-radius: 17px; }
-[data-open="true"] .zm-big :is(.zh-cap, .zm-sill) { display: none; }
+[data-open="true"] .zm-big-glass { flex: 1; height: auto; max-height: none; aspect-ratio: auto; }
+[data-open="true"] .zm-big .zh-cap, [data-open="true"] .zm-big::after { display: none; }
 [data-open="true"] .zm-easel { flex: none; min-height: 0; margin: 0; }
 .zm-studio[data-mode="draw"] { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 .zm-studio[data-mode="sign"] { overflow-y: auto; }
 .zm-studio[data-mode="sign"] .zm-big { display: none; }
 .zm-studio[data-mode="sign"] .zm-easel { margin: auto; }
-.zm-sign .zm-mine { justify-self: center; width: min(46vw, 27svh, 210px); aspect-ratio: 1; border: 7px solid #ffd0a6; border-radius: 22px; background: radial-gradient(circle at 50% 42%, #1f38a5 10%, #3650c0 62%, #9caae9); box-shadow: 0 0 60px rgb(255 168 92 / 0.3); }
+.zm-sign .zm-mine { justify-self: center; width: min(46vw, 27svh, 210px); aspect-ratio: 1; border: 5px solid #9db6fb; border-radius: 22px; background: radial-gradient(circle at 50% 42%, #1f38a5 10%, #3650c0 62%, #9caae9); box-shadow: 0 0 60px rgb(96 130 255 / 0.5); }
 .zm-mine path { fill: none; stroke: #ffe2a0; stroke-width: 6.5; stroke-linecap: round; stroke-linejoin: round; }
 /* Hamma izlar: bitta derazaning ko‘zlari */
 .zm-gate { width: min(100%, 420px); margin-top: 34px; text-align: left; }
@@ -3185,7 +3402,7 @@ html:has(.zm-studio[data-open="true"]) { overflow: hidden; overscroll-behavior: 
 .zm .zm-gate button { height: 52px; padding: 0 20px; border-radius: 16px; color: #10207a; background: #e4ecff; font-weight: 600; }
 .zm-gate p { min-height: 1.5em; margin-top: 8px; color: #ffc2b0; }
 /* Izlar halqasi: har bir chizma yo‘nilgan muz ichida */
-.zm-ring { --w: clamp(176px, 47vw, 290px); --r: calc(var(--w) * var(--reach)); position: relative; display: grid; justify-items: center; width: 100vw; margin: 46px calc(50% - 50vw) 0; padding: 84px 0 74px; overflow: clip; perspective: 1150px; perspective-origin: 50% -18%; touch-action: pan-y; cursor: grab; user-select: none; -webkit-user-select: none; -webkit-mask-image: linear-gradient(90deg, transparent, #000 9% 91%, transparent); mask-image: linear-gradient(90deg, transparent, #000 9% 91%, transparent); }
+.zm-ring { --w: clamp(176px, 47vw, 290px); --r: calc(var(--w) * var(--reach)); position: relative; display: grid; justify-items: center; width: 100vw; margin: 46px calc(50% - 50vw) 0; padding: 84px 0 74px; background: radial-gradient(46% 42% at 50% 54%, rgb(74 108 245 / 0.5), rgb(74 108 245 / 0)); overflow: clip; perspective: 1150px; perspective-origin: 50% -18%; touch-action: pan-y; cursor: grab; user-select: none; -webkit-user-select: none; -webkit-mask-image: linear-gradient(90deg, transparent, #000 9% 91%, transparent); mask-image: linear-gradient(90deg, transparent, #000 9% 91%, transparent); }
 .zm-ring:active { cursor: grabbing; }
 .zm-wheel { position: relative; width: var(--w); height: calc(var(--w) * 0.866 + 58px); transform: translateZ(calc(var(--r) * -1)); transform-style: preserve-3d; will-change: transform; }
 .zm-spoke { position: absolute; inset: 0; transform: rotateY(var(--turn)) translateZ(var(--r)); will-change: opacity; }
@@ -3274,20 +3491,12 @@ html:has(.zm-studio[data-open="true"]) { overflow: hidden; overscroll-behavior: 
 .zm-english { display: grid; gap: 40px; margin-top: 84px; }
 .zm-english > div:last-child { align-self: center; }
 .zm .zm-english p { max-width: 25em; margin-top: 12px; color: var(--mist); font-size: 1.12rem; text-wrap: pretty; }
-.zm-frost {
-  position: relative;
-  width: 100%;
-  max-width: 104svh;
-  padding: 13px 13px 15px;
-  border-radius: 26px 26px 10px 10px;
-  background: linear-gradient(100deg, #ffe3ca, #ffd0a6 45%, #e0a273);
-  box-shadow: 0 0 90px 4px rgb(255 168 92 / 0.24), 0 34px 54px -28px rgb(0 12 80 / 0.95);
-}
-.zm-pane { position: relative; overflow: hidden; aspect-ratio: 1.42; border-radius: 15px 15px 4px 4px; background: #c8643a; box-shadow: 0 0 0 3px #a9683f; }
+.zm-frost { position: relative; isolation: isolate; width: 100%; max-width: 104svh; padding: 15px; }
+.zm-pane { --c: clamp(20px, 5.2vw, 39px); position: relative; overflow: hidden; aspect-ratio: 1.42; background: #c8643a; clip-path: polygon(var(--c) 0, calc(100% - var(--c)) 0, 100% var(--c), 100% calc(100% - var(--c)), calc(100% - var(--c)) 100%, var(--c) 100%, 0 calc(100% - var(--c)), 0 var(--c)); }
 .zm-room { position: absolute; inset: 0; width: 100%; height: 100%; }
 .zm-pane canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: pan-y; cursor: grab; }
 .zm-pane::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 8px 16px -6px rgb(60 20 8 / 0.65); background: linear-gradient(116deg, transparent 22%, rgb(255 255 255 / 0.16) 22% 31%, transparent 31% 35%, rgb(255 255 255 / 0.1) 35% 38%, transparent 38%); pointer-events: none; }
-.zm-sill { position: absolute; inset: calc(100% - 4px) -9px auto; height: 20px; border-radius: 5px 5px 9px 9px; background: linear-gradient(#ffdcbb, #c98a5a); box-shadow: 0 16px 20px -10px rgb(0 12 80 / 0.8); }
+
 
 /* ---------- Salovat ---------- */
 @font-face {
