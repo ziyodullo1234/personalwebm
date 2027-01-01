@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useLayoutEffect, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties, FormEvent, PointerEvent as ReactPointerEvent } from "react";
 import { Link } from "react-router-dom";
 import { ArrowLeft, ExternalLink, Send, Undo2, X } from "lucide-react";
@@ -445,7 +445,7 @@ function useSnow() {
 
     // Mayda, ko‘zga ko‘rinmas qor: hamma joy bir tekis to‘lib borsin
     const feed = window.setInterval(() => {
-      if (document.hidden) return;
+      if (document.hidden || root.querySelector('.zm-studio[data-open="true"]')) return; // chizayotganda qor dam oladi
       measure();
       for (const h of heaps) {
         if (!h.live) continue;
@@ -1612,7 +1612,7 @@ function Salawat() {
 
 /* ==================== MEHMONLAR OYNASI (Supabase) ==================== */
 /* Bu kalit ochiq kalit: u bilan faqat ko‘rish va yangi iz qo‘shish mumkin, bazadagi qoidalar shuni ta’minlaydi */
-const DB = "https://itazedguodtkvwttombg.supabase.co/rest/v1/oyna?select=id,name,kind,drawing";
+const DB = "https://itazedguodtkvwttombg.supabase.co/rest/v1/oyna?select=";
 const DB_KEY = "sb_publishable_3lSaiY1bJt9HcM6ktTxd3g_KmuS6CH1";
 const KINDS = ["yurak", "gul", "yulduz", "salom", "xat", "rasm"] as const;
 type Kind = (typeof KINDS)[number];
@@ -1620,8 +1620,8 @@ type Trace = { id: number; name: string; kind: Kind; drawing: string };
 type Line = number[]; // x, y, x, y ... (0..1000)
 const PAGE = 12;
 
-const askDb = async (query: string, body?: object): Promise<Trace[]> => {
-  const res = await fetch(DB + query, {
+const askDb = async (query: string, body?: object, fields = "id,name,kind,drawing"): Promise<Trace[]> => {
+  const res = await fetch(DB + fields + query, {
     method: body ? "POST" : "GET",
     headers: { apikey: DB_KEY, "Content-Type": "application/json", Prefer: "return=representation" },
     body: body && JSON.stringify(body),
@@ -1701,6 +1701,8 @@ function Pane({ trace, onOpen }: { trace: Trace; onOpen: () => void }) {
 function GuestWindow() {
   const glass = useRef<HTMLCanvasElement>(null);
   const top = useRef<HTMLDivElement>(null);
+  const studio = useRef<HTMLDivElement>(null);
+  const newest = useRef(-1);
   const field = useRef<HTMLInputElement>(null);
   const pen = useRef<{ clear: () => void; line: (l: Line, from: number) => void; redraw: (l: Line[]) => void } | null>(
     null,
@@ -1719,7 +1721,7 @@ function GuestWindow() {
   const [sending, setSending] = useState(false);
   const [problem, setProblem] = useState("");
   const [thanks, setThanks] = useState(false);
-  const [width, setWidth] = useState(0);
+  const [size, setSize] = useState(""); // oynaning hozirgi o‘lchami
 
   const load = useCallback(async () => {
     try {
@@ -1749,8 +1751,27 @@ function GuestWindow() {
   useEffect(() => {
     if (!near) return;
     load();
-    const timer = window.setInterval(() => !document.hidden && load(), 25000);
-    return () => window.clearInterval(timer);
+    // Har 4 soniyada faqat raqamlar so‘raladi, o‘zgarish bo‘lsagina rasmlar yuklanadi
+    let ids = "";
+    let busy = false;
+    const peek = async () => {
+      if (document.hidden || busy) return;
+      busy = true;
+      try {
+        const now = JSON.stringify(await askDb(`&order=id.desc&limit=${PAGE}`, undefined, "id"));
+        if (ids && ids !== now) await load();
+        ids = now;
+      } catch {
+        /* keyingi safar yana so‘raydi */
+      }
+      busy = false;
+    };
+    const timer = window.setInterval(peek, 4000);
+    document.addEventListener("visibilitychange", peek);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", peek);
+    };
   }, [near, load]);
 
   // Qirov bir marta chiziladi, keyin har safar tayyor nusxasi qo‘yiladi
@@ -1759,6 +1780,7 @@ function GuestWindow() {
     const ctx = cv?.getContext("2d");
     if (!cv || !ctx || !near) return;
     const { clientWidth: w, clientHeight: h } = cv;
+    if (!w || !h) return;
     const k = Math.min(window.devicePixelRatio || 1, 2);
     const ice = document.createElement("canvas");
     ice.width = cv.width = Math.round(w * k);
@@ -1775,7 +1797,7 @@ function GuestWindow() {
     c.fillRect(0, 0, w, h);
     c.lineCap = "round";
     c.strokeStyle = "rgb(240 251 255 / 0.5)";
-    const size = Math.min(w, h);
+    const side = Math.min(w, h);
     const fern = (x: number, y: number, angle: number, length: number, depth: number, bend: number) => {
       const parts = 7;
       for (let i = 1; i <= parts; i++) {
@@ -1803,7 +1825,7 @@ function GuestWindow() {
       else if ((at -= h) < w) [x, y] = [w - at, h];
       else y = h - (at - w);
       const inward = Math.atan2(h / 2 - y, w / 2 - x) + (noise(i + 31) - 0.5) * 1.1;
-      fern(x, y, inward, size * (0.13 + noise(i + 52) * 0.15), 3, (noise(i + 88) - 0.5) * 0.24);
+      fern(x, y, inward, side * (0.13 + noise(i + 52) * 0.15), 3, (noise(i + 88) - 0.5) * 0.24);
     }
     for (let i = 0; i < 150; i++) {
       c.fillStyle = `rgb(255 255 255 / ${0.1 + noise(i + 5) * 0.28})`;
@@ -1817,7 +1839,7 @@ function GuestWindow() {
       ctx.clearRect(0, 0, w, h);
       ctx.drawImage(ice, 0, 0, w, h);
     };
-    const thick = Math.max(9, size * 0.03);
+    const thick = Math.max(9, side * 0.03);
     /* Chiziqning from-nuqtasidan oxirigacha qirov eriydi: egri chiziqlar bilan, burchaksiz */
     const line = (l: Line, from: number) => {
       ctx.globalCompositeOperation = "destination-out";
@@ -1845,16 +1867,62 @@ function GuestWindow() {
       all.forEach((l) => line([...l.map((v) => v * u), ...l.slice(-2).map((v) => v * u)], 0));
     };
     pen.current = { clear, line, redraw };
+    // Telefon aylantirilsa, chizma yangi o‘lchamga moslanadi
+    const u = Math.max(w, h) / 1000;
+    if (lines.current.some((l) => l.some((v, i) => v * u > (i % 2 ? h : w) + 1)))
+      lines.current = fit(lines.current, w, h, 40).map((l) => l.map((v) => v / u));
     redraw(lines.current);
-  }, [near, width]);
+  }, [near, size]);
 
   useEffect(() => {
     const cv = glass.current;
     if (!cv) return;
-    const watch = new ResizeObserver(() => setWidth(cv.clientWidth));
+    const watch = new ResizeObserver(() => cv.clientWidth && setSize(`${cv.clientWidth}x${cv.clientHeight}`));
     watch.observe(cv);
     return () => watch.disconnect();
   }, []);
+
+  // Kimdir yangi iz qoldirsa, u darrov katta oynada chiziladi
+  useEffect(() => {
+    if (!traces) return;
+    const id = traces[0]?.id ?? 0;
+    if (newest.current >= 0 && id > newest.current) setShow((s) => ({ at: 0, key: s.key + 1 }));
+    newest.current = id;
+  }, [traces]);
+
+  // Chizish paytida oyna butun ekranni egallaydi, sahifa o‘rnidan qimirlamaydi
+  const opened = mode !== "show";
+  useLayoutEffect(() => {
+    const box = studio.current;
+    const hold = box?.parentElement;
+    if (!opened || !box || !hold) return;
+    if (box.showPopover) {
+      box.setAttribute("popover", "auto");
+      box.showPopover();
+    }
+    const close = () => {
+      lines.current = [];
+      setCount(0);
+      setMode("show");
+    };
+    const onToggle = (e: Event) => (e as ToggleEvent).newState === "closed" && close();
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && close();
+    // Eski iPhone’larda ham barmoq sahifani surmasin
+    const still = (e: TouchEvent) => e.target === glass.current && e.cancelable && e.preventDefault();
+    box.addEventListener("toggle", onToggle);
+    box.addEventListener("touchmove", still, { passive: false });
+    window.addEventListener("keydown", onKey);
+    return () => {
+      box.removeEventListener("toggle", onToggle);
+      box.removeEventListener("touchmove", still);
+      window.removeEventListener("keydown", onKey);
+      if (box.hasAttribute("popover")) {
+        if (box.matches(":popover-open")) box.hidePopover();
+        box.removeAttribute("popover");
+      }
+      hold.style.removeProperty("min-height");
+    };
+  }, [opened]);
 
   // Hech kim chizmayotganda oynada mehmonlarning izlari birma-bir qayta chiziladi
   const list = traces ?? [];
@@ -1895,9 +1963,11 @@ function GuestWindow() {
       window.clearTimeout(turn);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mode, near, picture, show.key, width, failed, traces === null, list.length > 1]);
+  }, [mode, near, picture, show.key, size, failed, traces === null, list.length > 1]);
 
   const begin = () => {
+    const hold = studio.current?.parentElement;
+    if (hold) hold.style.minHeight = `${hold.offsetHeight}px`;
     lines.current = [];
     active.current = null;
     setCount(0);
@@ -1958,7 +2028,7 @@ function GuestWindow() {
 
   const sign = () => {
     setMode("sign");
-    window.setTimeout(() => field.current?.focus({ preventScroll: false }), 60);
+    window.setTimeout(() => field.current?.focus(), 60);
   };
 
   const clean = name.replace(/\s+/g, " ").trim();
@@ -2016,98 +2086,105 @@ function GuestWindow() {
         Ismingizni yozing yoki Ziyodullo uchun biror narsa chizing. Izingizni saytga kirgan hamma ko‘radi.
       </p>
 
-      <div ref={top} className="zm-big" data-mode={mode}>
-        <SnowCap max={16} />
-        <div className="zm-big-glass">
-          <i className="zm-big-sun" aria-hidden="true" />
-          <canvas
-            ref={glass}
-            role="img"
-            aria-label={now ? caption(now.name, now.kind) : "Qirov bosgan katta oyna"}
-            onPointerDown={down}
-            onPointerMove={move}
-            onPointerUp={up}
-            onPointerCancel={up}
-            onContextMenu={(e) => mode === "draw" && e.preventDefault()}
-          />
-          {mode === "show" && now && (
-            <p key={show.key} className="zm-big-name">
-              {caption(now.name, now.kind)}
-            </p>
-          )}
-          {mode === "draw" && !count && <p className="zm-big-hint">Barmog‘ingiz bilan shu yerga chizing</p>}
-        </div>
-        <span className="zm-sill" aria-hidden="true">
-          <SnowCap max={12} />
-        </span>
-      </div>
-
-      <div className="zm-easel">
-        {mode === "show" && (
-          <>
-            {thanks && (
-              <p className="zm-thanks" role="status">
-                Rahmat! Izingiz oynada qoldi.
-              </p>
-            )}
-            <button type="button" className="zm-send" onClick={begin}>
-              {thanks ? "Yana chizish" : "Oynaga chizish"}
-            </button>
-          </>
-        )}
-        {mode === "draw" && (
-          <div className="zm-tools">
-            <button type="button" className="zm-tool" onClick={stop}>
-              <X size={20} /> Yopish
-            </button>
-            <button type="button" className="zm-tool" onClick={undo} disabled={!count}>
-              <Undo2 size={20} /> Ortga
-            </button>
-            <button type="button" className="zm-send" onClick={sign} disabled={!count}>
-              Tayyor
-            </button>
+      <div ref={top} className="zm-hold">
+        <div ref={studio} className="zm-studio" data-open={opened} data-mode={mode}>
+          <div className="zm-big" data-mode={mode}>
+            <SnowCap max={16} />
+            <div className="zm-big-glass">
+              <i className="zm-big-sun" aria-hidden="true" />
+              <canvas
+                ref={glass}
+                role="img"
+                aria-label={now ? caption(now.name, now.kind) : "Qirov bosgan katta oyna"}
+                onPointerDown={down}
+                onPointerMove={move}
+                onPointerUp={up}
+                onPointerCancel={up}
+                onContextMenu={(e) => mode === "draw" && e.preventDefault()}
+              />
+              {mode === "show" && now && (
+                <p key={show.key} className="zm-big-name">
+                  {caption(now.name, now.kind)}
+                </p>
+              )}
+              {mode === "draw" && !count && <p className="zm-big-hint">Barmog‘ingiz bilan shu yerga chizing</p>}
+            </div>
+            <span className="zm-sill" aria-hidden="true">
+              <SnowCap max={12} />
+            </span>
           </div>
-        )}
-        {mode === "sign" && (
-          <form className="zm-sign" onSubmit={send} noValidate>
-            <label htmlFor="zm-who">Bu kimdan?</label>
-            <input
-              ref={field}
-              id="zm-who"
-              value={name}
-              onChange={(e) => {
-                setName(e.target.value);
-                setProblem("");
-              }}
-              maxLength={30}
-              placeholder="Ismingiz"
-              autoComplete="given-name"
-              enterKeyHint="send"
-              aria-invalid={Boolean(problem) && !clean}
-              aria-describedby="zm-problem"
-            />
-            <span id="zm-what">Nima qoldiryapsiz?</span>
-            <div className="zm-kinds" role="group" aria-labelledby="zm-what">
-              {KINDS.map((k) => (
-                <button key={k} type="button" aria-pressed={k === kind} onClick={() => setKind(k)}>
-                  {k[0].toUpperCase() + k.slice(1)}
+
+          <div className="zm-easel">
+            {mode === "show" && (
+              <>
+                {thanks && (
+                  <p className="zm-thanks" role="status">
+                    Rahmat! Izingiz oynada qoldi.
+                  </p>
+                )}
+                <button type="button" className="zm-send" onClick={begin}>
+                  {thanks ? "Yana chizish" : "Oynaga chizish"}
                 </button>
-              ))}
-            </div>
-            <p className="zm-preview">{caption(clean || "Siz", kind)}</p>
-            <p id="zm-problem" className="zm-problem" role="alert">
-              {problem}
-            </p>
-            <div className="zm-tools">
-              <button type="button" className="zm-tool" onClick={() => setMode("draw")} disabled={sending}>
-                <ArrowLeft size={20} /> Chizmaga
-              </button>
-              <button type="submit" className="zm-send" aria-disabled={sending}>
-                {sending ? "Yuborilmoqda…" : "Oynada qoldirish"}
-              </button>
-            </div>
-          </form>
-        )}
+              </>
+            )}
+            {mode === "draw" && (
+              <div className="zm-tools">
+                <button type="button" className="zm-tool" onClick={stop}>
+                  <X size={20} /> Yopish
+                </button>
+                <button type="button" className="zm-tool" onClick={undo} disabled={!count}>
+                  <Undo2 size={20} /> Ortga
+                </button>
+                <button type="button" className="zm-send" onClick={sign} disabled={!count}>
+                  Tayyor
+                </button>
+              </div>
+            )}
+            {mode === "sign" && (
+              <form className="zm-sign" onSubmit={send} noValidate>
+                <svg className="zm-mine" viewBox="0 0 200 200" aria-hidden="true">
+                  <path d={fit(lines.current, 200, 200, 30).map(smooth).join("")} />
+                </svg>
+                <label htmlFor="zm-who">Bu kimdan?</label>
+                <input
+                  ref={field}
+                  id="zm-who"
+                  value={name}
+                  onChange={(e) => {
+                    setName(e.target.value);
+                    setProblem("");
+                  }}
+                  maxLength={30}
+                  placeholder="Ismingiz"
+                  autoComplete="given-name"
+                  enterKeyHint="send"
+                  aria-invalid={Boolean(problem) && !clean}
+                  aria-describedby="zm-problem"
+                />
+                <span id="zm-what">Nima qoldiryapsiz?</span>
+                <div className="zm-kinds" role="group" aria-labelledby="zm-what">
+                  {KINDS.map((k) => (
+                    <button key={k} type="button" aria-pressed={k === kind} onClick={() => setKind(k)}>
+                      {k[0].toUpperCase() + k.slice(1)}
+                    </button>
+                  ))}
+                </div>
+                <p className="zm-preview">{caption(clean || "Siz", kind)}</p>
+                <p id="zm-problem" className="zm-problem" role="alert">
+                  {problem}
+                </p>
+                <div className="zm-tools">
+                  <button type="button" className="zm-tool" onClick={() => setMode("draw")} disabled={sending}>
+                    <ArrowLeft size={20} /> Chizmaga
+                  </button>
+                  <button type="submit" className="zm-send" aria-disabled={sending}>
+                    {sending ? "Yuborilmoqda…" : "Oynada qoldirish"}
+                  </button>
+                </div>
+              </form>
+            )}
+          </div>
+        </div>
       </div>
 
       {list.length > 0 && (
@@ -3620,6 +3697,8 @@ html:has(.zh-lightbox[open]) { overflow: hidden; }
 @keyframes zm-big-name { from { opacity: 0; transform: translateY(24px) scale(0.85); } }
 .zm .zm-big-hint { inset: 50% 12px auto; transform: translateY(-50%); animation: zm-big-hint 1.4s ease-in-out infinite alternate; }
 @keyframes zm-big-hint { from { opacity: 0.7; } to { opacity: 1; } }
+.zm-hold { width: 100%; }
+.zm-studio { display: grid; justify-items: center; }
 .zm-easel { display: grid; justify-items: center; align-content: start; gap: 14px; width: min(100%, 460px); min-height: 100px; margin-top: 40px; }
 .zm-tools { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
 .zm .zm-tool { display: inline-flex; align-items: center; gap: 7px; height: 58px; padding: 0 18px; border-radius: 29px; background: rgb(214 238 243 / 0.13); font-size: 1rem; font-weight: 600; transition: transform 0.45s var(--spring), opacity 0.25s; }
@@ -3641,6 +3720,21 @@ html:has(.zh-lightbox[open]) { overflow: hidden; }
 .zm .zm-preview { margin-top: 10px; color: #ffdc9c; font-family: "Unbounded", sans-serif; font-size: clamp(1.1rem, 5vw, 1.4rem); font-weight: 700; line-height: 1.3; letter-spacing: -0.03em; text-align: center; overflow-wrap: anywhere; }
 .zm .zm-problem { color: #ffb9a3; font-weight: 500; text-align: center; }
 .zm-problem:empty { display: none; }
+/* Chizish paytida: butun ekran */
+html:has(.zm-studio[data-open="true"]) { overflow: hidden; overscroll-behavior: none; }
+.zm-studio[data-open="true"] { position: fixed; z-index: 60; inset: 0; display: flex; flex-direction: column; align-items: center; gap: 14px; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; padding: calc(12px + env(safe-area-inset-top)) 12px calc(14px + env(safe-area-inset-bottom)); border: 0; overflow: hidden; overscroll-behavior: none; color: var(--snow); background: radial-gradient(110% 60% at 50% 40%, #3a2a2c, #0a2630 70%, #051820); text-align: center; animation: zm-studio 0.35s ease-out; }
+@keyframes zm-studio { from { opacity: 0; } }
+[data-open="true"] .zm-big { flex: 1; display: flex; width: 100%; min-height: 0; margin: 0; padding: 10px; border-radius: 26px; animation: zm-wide 0.55s var(--ease); }
+@keyframes zm-wide { from { transform: scale(0.86); } }
+[data-open="true"] .zm-big-glass { flex: 1; height: auto; max-height: none; aspect-ratio: auto; border-radius: 17px; }
+[data-open="true"] .zm-big :is(.zh-cap, .zm-sill) { display: none; }
+[data-open="true"] .zm-easel { flex: none; min-height: 0; margin: 0; }
+.zm-studio[data-mode="draw"] { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.zm-studio[data-mode="sign"] { overflow-y: auto; }
+.zm-studio[data-mode="sign"] .zm-big { display: none; }
+.zm-studio[data-mode="sign"] .zm-easel { margin: auto; }
+.zm-sign .zm-mine { justify-self: center; width: min(46vw, 27svh, 210px); aspect-ratio: 1; border: 7px solid #ffd0a6; border-radius: 22px; background: radial-gradient(circle at 50% 42%, #2c6577 10%, #4a8799 62%, #a9d0dc); box-shadow: 0 0 60px rgb(255 168 92 / 0.3); }
+.zm-mine path { fill: none; stroke: #ffe2a0; stroke-width: 6.5; stroke-linecap: round; stroke-linejoin: round; }
 /* Hamma izlar: bitta derazaning ko‘zlari */
 .zm-traces { display: grid; grid-template-columns: repeat(2, 1fr); gap: 9px; width: 100%; margin-top: 34px; padding: 11px; border-radius: 24px 24px 12px 12px; background: linear-gradient(100deg, #ffe3ca, #ffd0a6 45%, #e0a273); box-shadow: 0 0 80px 2px rgb(255 168 92 / 0.18), 0 30px 50px -28px rgb(0 8 14 / 0.9); }
 .zm .zm-trace { position: relative; overflow: hidden; display: flex; flex-direction: column; min-width: 0; border-radius: 13px; background: radial-gradient(circle at 50% 42%, #2c6577 10%, #4a8799 62%, #a9d0dc); box-shadow: 0 0 0 2px #a9683f; }
