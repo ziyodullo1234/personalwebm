@@ -30,6 +30,8 @@ import video3 from "./video3.mp4";
 import photo from "./rasm2.jpg";
 
 const VIDEOS = [video0, video1, video2, video3];
+// Usti va osti bo‘sh videolar: katta ekranda faqat o‘rtadagi tasvir ko‘rinadi (eni / bo‘yi)
+const CUTS: (number | null)[] = [1.8, null, 1.8, null];
 
 const TELEGRAM = "https://t.me/erkinovziyodullo";
 const PHONE = { label: "+998 95 057 10 17", url: "tel:+998950571017" };
@@ -1362,6 +1364,167 @@ function listen(video: HTMLVideoElement): Voice {
   }
 }
 
+/* Tinglash manzarasi: tungi osmon, masjid va fonuslar */
+const onion = (x: number, y: number, r: number) =>
+  `M${x - r} ${y}Q${x - r * 1.24} ${y - r * 0.9} ${x - r * 0.52} ${y - r * 1.3}Q${x - r * 0.1} ${y - r * 1.52} ${x} ${y - r * 1.95}Q${x + r * 0.1} ${y - r * 1.52} ${x + r * 0.52} ${y - r * 1.3}Q${x + r * 1.24} ${y - r * 0.9} ${x + r} ${y}Z`;
+const ogive = (x: number, y: number, w: number, h: number) =>
+  `M${x - w / 2} ${y}V${y - h * 0.56}Q${x - w / 2} ${y - h * 0.82} ${x} ${y - h}Q${x + w / 2} ${y - h * 0.82} ${x + w / 2} ${y - h * 0.56}V${y}Z`;
+const minaret = (x: number, top: number, w: number) =>
+  `M${x - w / 2} 300V${top + 44}h${-w * 0.28}v-7h${w * 0.28}L${x - w * 0.36} ${top + 20}H${x + w * 0.36}L${x + w / 2} ${top + 37}h${w * 0.28}v7h${-w * 0.28}V300Z${onion(x, top + 21, w * 0.36)}M${x - 1} ${top + 12}V${top - 12}h2V${top + 12}Z`;
+const FAR_CITY = [
+  ...[90, 250, 395, 1045, 1190, 1350].map(
+    (x, i) => `${onion(x, 236, 34 + (i % 3) * 8)}M${x - 62} 300V232H${x + 62}V300Z`,
+  ),
+  ...[170, 330, 1110, 1270].map((x, i) => minaret(x, 120 + (i % 2) * 22, 15)),
+].join("");
+const MOSQUE = [
+  "M470 300V206H970V300ZM590 206V172H850V206Z",
+  onion(720, 174, 84),
+  onion(566, 207, 36),
+  onion(874, 207, 36),
+  "M718 24V-8h4V24Z",
+  minaret(486, 48, 26),
+  minaret(954, 48, 26),
+].join("");
+const LIT = [
+  ogive(720, 300, 62, 104),
+  ...[612, 654, 786, 828].map((x) => ogive(x, 290, 26, 54)),
+  ...[528, 568, 872, 912].map((x) => ogive(x, 290, 24, 48)),
+  ...[640, 680, 760, 800].map((x) => ogive(x, 198, 13, 20)),
+].join("");
+
+const Lantern = () => (
+  <svg viewBox="0 0 60 200" aria-hidden="true">
+    <path stroke="#d9a75a" strokeWidth="1.600" d="M30 0V104" />
+    <path fill="#b57c35" d="M24 104Q30 96 36 104L40 112H20Z" />
+    <path fill="#e8bb6c" d="M14 126Q16 112 30 110T46 126Z" />
+    <path fill="#ffe7ae" d="M13 127H47L50 150L42 174H18L10 150Z" />
+    <path fill="#fff8df" d="M24 129H36L38 150L34 172H26L22 150Z" />
+    <path
+      fill="none"
+      stroke="#a86f2e"
+      strokeWidth="2.200"
+      d="M13 127H47L50 150L42 174H18L10 150ZM22 127L20 150L25 174M38 127L40 150L35 174M10 150H50"
+    />
+    <path fill="#e8bb6c" d="M17 174H43L36 183H24Z" />
+    <path stroke="#d9a75a" strokeWidth="2" strokeLinecap="round" d="M30 183V196M26 186V193M34 186V193" />
+  </svg>
+);
+
+const LANTERNS = [0, 1, 2, 3];
+
+function Night({ light }: { light: (n: number) => (el: HTMLElement | null) => void }) {
+  return (
+    <div className="zh-night" aria-hidden="true">
+      {[0, 1, 2].map((n) => (
+        <svg key={n} className="zh-twinkle" viewBox="0 0 400 300" preserveAspectRatio="xMidYMin slice">
+          {Array.from({ length: 24 }, (_, i) => (
+            <circle
+              key={i}
+              cx={noise(n * 50 + i + 3) * 400}
+              cy={noise(n * 90 + i + 7) * 270}
+              r={0.35 + noise(n + i * 3) * 0.75}
+              fill={i % 4 ? "#eaf6ff" : "#ffe7ae"}
+            />
+          ))}
+        </svg>
+      ))}
+      <svg className="zh-hilol" viewBox="0 0 100 100">
+        <path fill="#ffe9b8" d="M62 8A44 44 0 1 0 92 66A36 36 0 1 1 62 8Z" />
+      </svg>
+      <div className="zh-mosque">
+        <span ref={light(0)} className="zh-mosque-glow" />
+        <svg viewBox="0 -20 1440 320" preserveAspectRatio="xMidYMax slice">
+          <defs>
+            <linearGradient id="zh-g-mosque" x1="0" y1="0" x2="0" y2="300" gradientUnits="userSpaceOnUse">
+              <stop stopColor="#2b8f98" />
+              <stop offset=".7" stopColor="#0b333f" />
+              <stop offset="1" stopColor="#041820" />
+            </linearGradient>
+            <linearGradient id="zh-g-lit-win" x1="0" y1="170" x2="0" y2="300" gradientUnits="userSpaceOnUse">
+              <stop stopColor="#b9722f" />
+              <stop offset=".55" stopColor="#f0b25c" />
+              <stop offset="1" stopColor="#fff0c4" />
+            </linearGradient>
+          </defs>
+          <path d={FAR_CITY} fill="#0d3a46" />
+          <path d={MOSQUE} fill="url(#zh-g-mosque)" />
+          <path fill="none" stroke="#ffdc9c" strokeWidth="2.400" strokeLinecap="round" d="M727 -14A8 8 0 1 1 718 -19" />
+          <path d={LIT} fill="url(#zh-g-lit-win)" />
+          <path
+            fill="none"
+            stroke="#061f29"
+            strokeWidth="3"
+            d={`${ogive(720, 300, 44, 86)}${ogive(720, 300, 24, 62)}`}
+          />
+        </svg>
+        <span ref={light(1)} className="zh-mosque-lit">
+          <svg viewBox="0 -20 1440 320" preserveAspectRatio="xMidYMax slice">
+            <path d={LIT} fill="#ffe3a4" />
+          </svg>
+        </span>
+      </div>
+      {LANTERNS.map((n) => (
+        <div key={n} className="zh-fonus">
+          <span ref={light(n + 2)} />
+          <Lantern />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/* Oltin nur zarralari: sekin ko‘tariladi, ovoz kuchaysa yorishib tezlashadi */
+function motes(canvas: HTMLCanvasElement, keepOff: () => [DOMRect | undefined, DOMRect | undefined]) {
+  const ctx = canvas.getContext("2d");
+  const k = Math.min(window.devicePixelRatio || 1, 1.5);
+  const w = canvas.clientWidth;
+  const h = canvas.clientHeight;
+  canvas.width = w * k;
+  canvas.height = h * k;
+  const dot = document.createElement("canvas");
+  dot.width = dot.height = 48;
+  const pen = dot.getContext("2d");
+  if (!ctx || !pen) return () => {};
+  const shine = pen.createRadialGradient(24, 24, 0, 24, 24, 24);
+  shine.addColorStop(0, "rgb(255 250 228)");
+  shine.addColorStop(0.16, "rgb(255 226 150 / 0.9)");
+  shine.addColorStop(0.45, "rgb(255 196 104 / 0.22)");
+  shine.addColorStop(1, "rgb(255 190 100 / 0)");
+  pen.fillStyle = shine;
+  pen.fillRect(0, 0, 48, 48);
+  const count = Math.round(Math.min(Math.max((w * h) / 7500, 34), 90));
+  const all = Array.from({ length: count }, () => ({
+    x: Math.random() * w,
+    y: Math.random() * h,
+    near: 0.3 + Math.random() ** 2 * 0.9,
+    seed: Math.random() * 7,
+  }));
+  let [video, words] = keepOff();
+  let tick = 0;
+  const within = (r: DOMRect | undefined, x: number, y: number, gap: number) =>
+    r && x > r.left - gap && x < r.right + gap && y > r.top - gap && y < r.bottom + gap;
+  return (now: number, dt: number, level: number) => {
+    if (tick++ % 24 === 0) [video, words] = keepOff();
+    ctx.setTransform(k, 0, 0, k, 0, 0);
+    ctx.clearRect(0, 0, w, h);
+    for (const m of all) {
+      m.y -= (7 + level * 46) * m.near * dt;
+      m.x += Math.sin(now / 1900 + m.seed) * 9 * m.near * dt;
+      if (m.y < -20) {
+        m.y = h + 20;
+        m.x = Math.random() * w;
+      }
+      if (within(words, m.x, m.y, 8)) continue; // oyat ustiga nuqta tushmasin
+      const fade = Math.min(1, m.y / (h * 0.25), (h + 20 - m.y) / 120);
+      const twinkle = 0.55 + 0.45 * Math.sin(now / 900 + m.seed * 5);
+      ctx.globalAlpha = Math.max(0, fade * twinkle * (0.45 + level * 0.55) * (within(video, m.x, m.y, 0) ? 0.3 : 1));
+      const size = (9 + 17 * m.near) * (1 + level * 0.5);
+      ctx.drawImage(dot, m.x - size / 2, m.y - size / 2, size, size);
+    }
+  };
+}
+
 /* ==================== VIDEO (3D karusel) ==================== */
 /* Bosilganda video katta ekranda ochiladi. U yerda: bir bosish — to‘xtatish, ikki marta bosish — 5 soniya, bosib turish — 2 barobar tezlik */
 const JUMP = 5;
@@ -1374,6 +1537,12 @@ function VideoPlayer() {
   const waves = useRef<(HTMLSpanElement | null)[]>([]);
   const was = useRef<DOMRect | null>(null); // video katta ekrandan oldin turgan joy
   const [big, setBig] = useState(false);
+  const [rest, setRest] = useState(false); // tinglayotganda tugmalar yashirinadi
+  const woke = useRef(false); // shu bosish tugmalarni qaytardi, videoni to‘xtatmaydi
+  const voice = useRef<Voice | null>(null);
+  const dust = useRef<HTMLCanvasElement>(null);
+  const ayat = useRef<HTMLDivElement>(null);
+  const lights = useRef<(HTMLElement | null)[]>([]);
   const [index, setIndex] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [muted, setMuted] = useState(false);
@@ -1441,7 +1610,9 @@ function VideoPlayer() {
       const v = items.current[index];
       if (!v || v.readyState < 2) return;
       ctx.globalAlpha = alpha;
-      ctx.drawImage(v, 0, 0, 12, 16);
+      const cut = CUTS[index];
+      const tall = cut ? v.videoWidth / cut : v.videoHeight;
+      ctx.drawImage(v, 0, (v.videoHeight - tall) / 2, v.videoWidth, tall, 0, 0, 12, 16);
     };
     paint(1);
     if (!playing || calm()) return;
@@ -1509,7 +1680,7 @@ function VideoPlayer() {
       );
       // Ochilganda ekran bir titrab, tinchiydi
       const quake = Array.from({ length: 13 }, (_, i) => {
-        const force = 9 * (1 - i / 12) ** 1.6;
+        const force = 4 * (1 - i / 12) ** 1.6;
         const side = i % 2 ? 1 : -1;
         return {
           transform: `translate(${side * force}px, ${side * force * -0.5}px) rotate(${side * force * 0.07}deg)`,
@@ -1544,39 +1715,64 @@ function VideoPlayer() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [big]);
 
-  // Nur, halqalar va ekran tilovat ovozi bilan birga titraydi
+  // Tilovat ovozini tinglash
   useEffect(() => {
     const v = items.current[index];
     if (!big || !playing || !v || calm()) return;
-    const voice = listen(v);
+    const ear = listen(v);
+    voice.current = ear;
+    return () => {
+      voice.current = null;
+      ear.stop();
+    };
+  }, [big, playing, index]);
+
+  // Nur, fonuslar, zarralar va video tilovat bilan birga sokin nafas oladi
+  useEffect(() => {
+    if (!big || calm()) return;
     let raf = 0;
     let level = 0;
     let slow = 0;
     let last = 0;
+    let before = 0;
     let ring = 0;
+    let drift: ReturnType<typeof motes> | null = null;
+    const prepare = () => {
+      drift =
+        dust.current &&
+        motes(dust.current, () => [video.current?.getBoundingClientRect(), ayat.current?.getBoundingClientRect()]);
+    };
+    prepare();
+    window.addEventListener("resize", prepare);
     const step = (now: number) => {
-      const loud = v.muted ? 0.2 : voice.level();
-      level += (loud - level) * (loud > level ? 0.24 : 0.07);
-      slow += (level - slow) * 0.02;
+      const dt = Math.min((now - (before || now)) / 1000, 0.05);
+      before = now;
+      const loud = voice.current ? (video.current?.muted ? 0.3 : voice.current.level()) : 0.08;
+      // Kadr chastotasi 60 yoki 120 bo‘lsa ham harakat bir xil
+      level += (loud - level) * (1 - Math.exp(-dt * (loud > level ? 7 : 1.8)));
+      slow += (level - slow) * (1 - Math.exp(-dt * 0.9));
       if (halo.current) {
-        halo.current.style.transform = `scale(${(0.86 + level * 0.34).toFixed(3)})`;
-        halo.current.style.opacity = (0.34 + level * 0.66).toFixed(3);
+        halo.current.style.transform = `scale(${(0.88 + level * 0.26).toFixed(3)})`;
+        halo.current.style.opacity = (0.22 + level * 0.5).toFixed(3);
       }
-      if (girih.current) girih.current.style.opacity = (0.2 + level * 0.7).toFixed(3);
+      if (girih.current) girih.current.style.opacity = (0.08 + level * 0.3).toFixed(3);
+      lights.current.forEach((el, n) => {
+        if (el) el.style.opacity = (0.28 + level * 0.72 * (0.8 + 0.2 * Math.sin(now / 700 + n * 2))).toFixed(3);
+      });
       if (stage.current) {
-        const x = (Math.sin(now / 23) + Math.sin(now / 37)) * level * 1.3;
-        const y = (Math.cos(now / 29) + Math.sin(now / 19)) * level * 1.1;
-        stage.current.style.transform = `translate(${x.toFixed(2)}px, ${y.toFixed(2)}px) scale(${(1 + level * 0.014).toFixed(4)})`;
+        const float = Math.sin(now / 2600) * 3;
+        stage.current.style.transform = `translateY(${float.toFixed(2)}px) scale(${(1 + slow * 0.022).toFixed(4)})`;
       }
-      if (level > slow + 0.07 && now - last > 620) {
+      drift?.(now, dt, level);
+      if (voice.current && level > slow + 0.08 && now - last > 1700) {
         last = now;
         ring = (ring + 1) % 3;
         waves.current[ring]?.animate(
           [
-            { transform: "scale(0.62)", opacity: 0.25 + level * 0.6 },
-            { transform: "scale(1.9)", opacity: 0 },
+            { transform: "scale(0.6)", opacity: 0.12 + level * 0.3 },
+            { transform: "scale(2)", opacity: 0 },
           ],
-          { duration: 1900, easing: "cubic-bezier(0.2, 0.6, 0.4, 1)" },
+          { duration: 4200, easing: "cubic-bezier(0.2, 0.6, 0.4, 1)" },
         );
       }
       raf = requestAnimationFrame(step);
@@ -1584,16 +1780,46 @@ function VideoPlayer() {
     raf = requestAnimationFrame(step);
     return () => {
       cancelAnimationFrame(raf);
-      voice.stop();
+      window.removeEventListener("resize", prepare);
       stage.current?.style.removeProperty("transform");
     };
-  }, [big, playing, index]);
+  }, [big]);
+
+  // To‘rt soniya tegilmasa, tugmalar yashirinadi va faqat tilovat qoladi
+  useEffect(() => {
+    const box = section.current;
+    setRest(false);
+    if (!big || !playing || !box) return;
+    let timer = 0;
+    let hidden = false;
+    const wake = (e?: Event) => {
+      if (e?.type === "pointerdown") woke.current = hidden;
+      if (hidden) setRest(false);
+      hidden = false;
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        hidden = true;
+        setRest(true);
+      }, 4000);
+    };
+    const names = ["pointerdown", "pointermove", "keydown"];
+    names.forEach((name) => window.addEventListener(name, wake, true));
+    wake();
+    return () => {
+      window.clearTimeout(timer);
+      names.forEach((name) => window.removeEventListener(name, wake, true));
+    };
+  }, [big, playing, section]);
 
   const onTap = (i: number, x: number, at: number, box: DOMRect) => {
     if (i !== index) return goTo(i);
     const t = tap.current;
     if (t.held) return;
     if (!big) return open();
+    if (woke.current) {
+      woke.current = false;
+      return;
+    }
     const side = x < box.left + box.width / 2 ? -1 : 1;
     if (t.wait || at - t.last < 600) {
       window.clearTimeout(t.wait);
@@ -1700,11 +1926,25 @@ function VideoPlayer() {
 
   return (
     <div className="zh-hold">
-      <section ref={section} aria-label="Video" className="zh-video" data-seen={seen} data-big={big}>
+      <section
+        ref={section}
+        aria-label="Video"
+        className="zh-video"
+        data-seen={seen}
+        data-big={big}
+        data-rest={big && rest}
+      >
         {big && (
           <button type="button" className="zh-shut" onClick={() => setBig(false)} aria-label="Katta ekranni yopish">
             <X size={24} />
           </button>
+        )}
+        {big && (
+          <Night
+            light={(n) => (el) => {
+              lights.current[n] = el;
+            }}
+          />
         )}
         <div ref={stage} className="zh-stage">
           {big && (
@@ -1729,7 +1969,14 @@ function VideoPlayer() {
           <canvas ref={glow} width={12} height={16} className="zh-glow" aria-hidden="true" />
           <div ref={reel} className="zh-reel" onScroll={onScroll} onTouchMove={onSwipe} onWheel={onSwipe}>
             {VIDEOS.map((src, i) => (
-              <div key={i} className="zh-slide" data-active={i === index} data-playing={i === index && playing}>
+              <div
+                key={i}
+                className="zh-slide"
+                data-cut={CUTS[i] !== null}
+                style={CUTS[i] ? cssVars({ "--cut": CUTS[i] }) : undefined}
+                data-active={i === index}
+                data-playing={i === index && playing}
+              >
                 <div className="zh-frame">
                   <video
                     ref={(el) => {
@@ -1790,6 +2037,17 @@ function VideoPlayer() {
             </button>
           )}
         </div>
+
+        {big && <canvas ref={dust} className="zh-motes" aria-hidden="true" />}
+        {big && CUTS[index] !== null && (
+          <div ref={ayat} className="zh-ayat">
+            <p lang="ar" dir="rtl">
+              أَلَا بِذِكْرِ اللَّهِ تَطْمَئِنُّ الْقُلُوبُ
+            </p>
+            <p>Ogoh bo‘ling, Allohni zikr qilish bilan qalblar orom olur.</p>
+            <p>Ra’d surasi, 28-oyat</p>
+          </div>
+        )}
 
         <div className="zh-remote">
           <SnowCap max={13} />
@@ -2452,6 +2710,71 @@ html:has(.zh-video[data-big="true"]) { overflow: hidden; }
 .zh .zh-girih svg { display: block; width: 100%; height: 100%; animation: zh-spin 160s linear infinite; }
 @keyframes zh-spin { to { transform: rotate(360deg); } }
 .zh-wave { --d: max(70vw, 76svh); border: 2px solid #ffdc9c; opacity: 0; will-change: transform, opacity; }
+
+/* ---------- Tinglash manzarasi ---------- */
+@font-face {
+  font-family: "Amiri";
+  font-weight: 400;
+  font-display: swap;
+  src: url("https://fonts.gstatic.com/s/amiri/v30/J7aRnpd8CGxBHpUrtLMA7w.woff2") format("woff2");
+  unicode-range: U+0600-06FF, U+200C-200E, U+FB50-FDFF, U+FE70-FEFC;
+}
+.zh-night { position: absolute; inset: 0; overflow: hidden; pointer-events: none; animation: zh-dusk 1.1s ease-out both; }
+@keyframes zh-dusk { from { opacity: 0; } }
+.zh-night svg { display: block; }
+.zh .zh-twinkle { position: absolute; inset: 0; width: 100%; height: 52%; animation: zh-twinkle 5s ease-in-out infinite alternate; }
+.zh .zh-twinkle:nth-child(2) { animation-duration: 7s; animation-delay: -3s; }
+.zh .zh-twinkle:nth-child(3) { animation-duration: 9s; animation-delay: -6s; }
+@keyframes zh-twinkle { from { opacity: 0.25; } to { opacity: 1; } }
+.zh-hilol { position: absolute; top: calc(6% + env(safe-area-inset-top)); left: 50%; width: clamp(46px, 11svh, 92px); margin-left: clamp(-46px, -5.5svh, -23px); transform: rotate(-14deg); filter: drop-shadow(0 0 20px rgb(255 226 160 / 0.6)); }
+.zh-mosque { position: absolute; inset: auto 0 0; height: clamp(190px, 36svh, 360px); }
+.zh-mosque svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.zh-mosque-lit { position: absolute; inset: 0; opacity: 0.3; will-change: opacity; }
+.zh-mosque-glow { position: absolute; left: 50%; bottom: -30%; width: max(150%, 900px); height: 170%; transform: translateX(-50%); background: radial-gradient(closest-side, rgb(255 200 116 / 0.5), rgb(255 190 110 / 0.14) 55%, transparent); opacity: 0.4; will-change: opacity; }
+.zh-fonus { position: absolute; top: -8px; left: 5%; width: clamp(44px, 12svmin, 74px); transform-origin: 50% 0; animation: zh-sway 6.5s ease-in-out infinite alternate; }
+.zh-fonus + .zh-fonus { left: 21%; width: clamp(34px, 8.6svmin, 54px); animation-duration: 5.3s; animation-delay: -2s; }
+.zh-fonus + .zh-fonus + .zh-fonus { left: 72%; animation-duration: 6s; animation-delay: -4s; }
+.zh-fonus + .zh-fonus + .zh-fonus + .zh-fonus { left: 86%; width: clamp(44px, 12svmin, 74px); animation-duration: 7.4s; animation-delay: -1s; }
+.zh-fonus > span { position: absolute; left: -110%; right: -110%; bottom: -24%; aspect-ratio: 1; background: radial-gradient(closest-side, rgb(255 212 130 / 0.75), rgb(255 190 100 / 0.18) 50%, transparent); opacity: 0.5; will-change: opacity; }
+.zh-fonus svg { position: relative; width: 100%; height: auto; }
+@keyframes zh-sway { from { transform: rotate(-4.5deg); } to { transform: rotate(4.5deg); } }
+.zh-halo { --d: max(118vw, 84svh); }
+.zh-girih { -webkit-mask-image: radial-gradient(closest-side, #000 30%, transparent 88%); mask-image: radial-gradient(closest-side, #000 30%, transparent 88%); }
+[data-big="true"] .zh-slide:not([data-active="true"]) { opacity: 0.1; }
+.zh-motes { position: absolute; z-index: 2; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+[data-big="true"] .zh-stage { z-index: 1; }
+/* Yozuvli chetlari bo‘sh videolarda faqat tasvirning o‘zi qoladi, bo‘sh joyga manzara chiqadi */
+[data-big="true"] .zh-slide { --shape: var(--cut, var(--ratio)); aspect-ratio: var(--shape); }
+[data-big="true"] .zh-slide[data-cut="true"] { --wide: min(var(--tall) * var(--room) * var(--shape), 94cqw); }
+.zh-video[data-big="true"] { --room: 0.58; --cutw: min(var(--tall) * var(--room) * 1.8, 94vw); }
+.zh-ayat {
+  position: absolute;
+  z-index: 3;
+  top: calc(env(safe-area-inset-top) + var(--tall) / 2 + var(--cutw) / 3.6 + 30px);
+  left: 50%;
+  width: min(92vw, 720px);
+  transform: translateX(-50%);
+  text-align: center;
+  pointer-events: none;
+  animation: zh-dusk 1.6s 0.5s ease-out both;
+}
+.zh .zh-ayat p { margin: 0; text-wrap: balance; }
+.zh .zh-ayat [lang="ar"] { color: #ffe3ae; font-family: "Amiri", "Noto Naskh Arabic", "Geeza Pro", serif; font-size: clamp(1.45rem, min(7.6vw, 4.6svh), 2.5rem); line-height: 1.7; text-shadow: 0 2px 14px rgb(4 21 28 / 0.8); }
+.zh-ayat p + p { font-size: clamp(0.94rem, 2svh, 1.16rem); font-weight: 500; line-height: 1.4; text-shadow: 0 1px 10px rgb(4 21 28 / 0.9); }
+.zh .zh-ayat p + p + p { margin-top: 3px; color: var(--mist); font-size: 0.82rem; }
+/* Tinglayotganda tugmalar chekinadi, tegilsa qaytadi */
+.zh .zh-video[data-big="true"] :is(.zh-remote, .zh-shut) { z-index: 6; transition: opacity 0.5s, transform 0.7s var(--ease), visibility 0s; }
+.zh .zh-video[data-big="true"][data-rest="true"] :is(.zh-remote, .zh-shut) { visibility: hidden; opacity: 0; transition: opacity 0.9s, transform 0.9s var(--ease), visibility 0s 0.9s; }
+.zh .zh-video[data-big="true"][data-rest="true"] .zh-remote { transform: translateY(26px); }
+/* Ijro paytida video atrofidagi oltin nur sokin nafas oladi */
+.zh-slide::before { content: ""; position: absolute; inset: -40px; border-radius: 68px; background: radial-gradient(closest-side, rgb(255 205 124 / 0.75) 70%, transparent); opacity: 0; transition: opacity 1.2s; pointer-events: none; }
+.zh-slide[data-playing="true"]::before { opacity: 0.35; animation: zh-orom 7s ease-in-out infinite alternate; }
+@keyframes zh-orom { from { opacity: 0.16; transform: scale(0.97); } to { opacity: 0.5; transform: scale(1.03); } }
+@media (max-width: 599px) { .zh-fonus { left: 2%; } .zh-fonus + .zh-fonus { left: 20%; } .zh-fonus + .zh-fonus + .zh-fonus { left: 68%; } .zh-fonus + .zh-fonus + .zh-fonus + .zh-fonus { left: 84%; } }
+@media (orientation: landscape) and (max-height: 500px) {
+  .zh-video[data-big="true"] { --room: 0.9; }
+  .zh-ayat { display: none; }
+}
 
 /* ---------- Chana ---------- */
 .zh-sleigh {
