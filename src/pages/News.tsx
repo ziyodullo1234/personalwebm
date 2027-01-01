@@ -1582,7 +1582,7 @@ const askDb = async (query: string, body?: object, fields = "id,name,kind,drawin
 };
 
 /* Izni faqat sayt egasi o‘chiradi: kalitni baza tekshiradi, kodda u yo‘q.
-   Ega bir marta /news#egasi=KALIT manziliga kiradi, kalit shu qurilmada eslab qolinadi */
+   /news#egasi manzilida parol so‘raladi, to‘g‘ri bo‘lsa shu qurilmada eslab qolinadi */
 const OWNER = "zm-egasi";
 const askOwner = async (kalit: string, raqam?: number): Promise<boolean> => {
   const res = await fetch(DB.replace(/oyna\?.*/, "rpc/oyna_ochir"), {
@@ -1860,40 +1860,58 @@ function GuestWindow() {
   const [thanks, setThanks] = useState(false);
   const [size, setSize] = useState(""); // oynaning hozirgi o‘lchami
   const [owner, setOwner] = useState(""); // sayt egasining kaliti
-  const [greeting, setGreeting] = useState("");
+  const [gate, setGate] = useState<"" | "ask" | "busy" | "wrong" | "failed">(""); // parol oynasi
+  const secret = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
+    let saved = "";
     try {
-      setOwner(localStorage.getItem(OWNER) ?? "");
+      saved = localStorage.getItem(OWNER) ?? "";
     } catch {
-      /* xotira yopiq bo‘lsa, kalit shu safargagina ishlaydi */
+      /* xotira yopiq bo‘lsa, parol shu safargagina ishlaydi */
     }
+    // Parol almashtirilgan bo‘lsa, eski qurilmalar egalikdan chiqadi
+    if (saved)
+      askOwner(saved)
+        .then((right) => (right ? setOwner(saved) : localStorage.removeItem(OWNER)))
+        .catch(() => {});
     const check = () => {
-      const given = /^#egasi=(.+)$/.exec(window.location.hash)?.[1];
-      if (!given) return;
-      const key = decodeURIComponent(given).trim();
-      // Kalit manzil qatorida va tarixda qolmasin
+      if (!window.location.hash.startsWith("#egasi")) return;
       window.history.replaceState(window.history.state, "", window.location.pathname);
-      askOwner(key)
-        .then((right) => {
-          if (right) {
-            setOwner(key);
-            try {
-              localStorage.setItem(OWNER, key);
-            } catch {
-              /* eslab qolinmaydi */
-            }
-          }
-          setGreeting(right ? "Siz egasisiz: izlarni savatcha tugmasi bilan o‘chirasiz." : "Kalit noto‘g‘ri.");
-        })
-        .catch(() => setGreeting("Kalit tekshirilmadi. Internetni tekshirib, havolani qayta oching."))
-        .finally(() => top.current?.parentElement?.scrollIntoView({ block: "end" }));
+      setGate("ask");
+      window.setTimeout(() => {
+        secret.current?.scrollIntoView({ block: "center" });
+        secret.current?.focus({ preventScroll: true });
+      }, 400);
     };
     check();
-    // Sayt ochiq turganda manzilga kalit qo‘shilsa, sahifa yangidan yuklanmaydi
+    // Sayt ochiq turganda manzil o‘zgarsa, sahifa yangidan yuklanmaydi
     window.addEventListener("hashchange", check);
     return () => window.removeEventListener("hashchange", check);
   }, []);
+
+  const enter = async (e: FormEvent) => {
+    e.preventDefault();
+    const key = secret.current?.value.trim();
+    if (!key || gate === "busy") return;
+    setGate("busy");
+    try {
+      if (!(await askOwner(key))) return setGate("wrong");
+      setOwner(key);
+      setGate("");
+      localStorage.setItem(OWNER, key);
+    } catch {
+      setGate((g) => (g === "busy" ? "failed" : g));
+    }
+  };
+  const leave = () => {
+    setOwner("");
+    try {
+      localStorage.removeItem(OWNER);
+    } catch {
+      /* eslab qolinmagan */
+    }
+  };
 
   const erase = async (id: number) => {
     if (!(await askOwner(owner, id))) throw new Error();
@@ -2364,9 +2382,33 @@ function GuestWindow() {
         </div>
       </div>
 
-      {greeting && (
+      {gate && !owner && (
+        <form className="zm-gate" onSubmit={enter}>
+          <label htmlFor="zm-secret">Sayt egasining paroli</label>
+          <div>
+            <input
+              ref={secret}
+              id="zm-secret"
+              type="password"
+              autoComplete="current-password"
+              autoCapitalize="none"
+              aria-invalid={gate === "wrong"}
+              aria-describedby="zm-gate-note"
+            />
+            <button type="submit">{gate === "busy" ? "Tekshirilmoqda…" : "Kirish"}</button>
+          </div>
+          <p id="zm-gate-note" role="alert">
+            {gate === "wrong" && "Parol noto‘g‘ri."}
+            {gate === "failed" && "Tekshirilmadi. Internetni ko‘rib, yana bosing."}
+          </p>
+        </form>
+      )}
+      {owner && (
         <p className="zm-guests-note" role="status">
-          {greeting}
+          Siz egasisiz: izlarni savatcha tugmasi bilan o‘chirasiz.{" "}
+          <button type="button" onClick={leave}>
+            Chiqish
+          </button>
         </p>
       )}
       {list.length > 0 && <Ring list={list} onOpen={open} onErase={owner ? erase : undefined} />}
@@ -3118,6 +3160,12 @@ html:has(.zm-studio[data-open="true"]) { overflow: hidden; overscroll-behavior: 
 .zm-sign .zm-mine { justify-self: center; width: min(46vw, 27svh, 210px); aspect-ratio: 1; border: 7px solid #ffd0a6; border-radius: 22px; background: radial-gradient(circle at 50% 42%, #1f38a5 10%, #3650c0 62%, #9caae9); box-shadow: 0 0 60px rgb(255 168 92 / 0.3); }
 .zm-mine path { fill: none; stroke: #ffe2a0; stroke-width: 6.5; stroke-linecap: round; stroke-linejoin: round; }
 /* Hamma izlar: bitta derazaning ko‘zlari */
+.zm-gate { width: min(100%, 420px); margin-top: 34px; text-align: left; }
+.zm-gate label { font-weight: 600; }
+.zm-gate > div { display: flex; gap: 8px; margin-top: 8px; }
+.zm-gate input { flex: 1; min-width: 0; height: 52px; padding: 0 16px; border: 2px solid #5577f2; border-radius: 16px; color: #10207a; background: #fff; font: inherit; font-size: 1.06rem; }
+.zm .zm-gate button { height: 52px; padding: 0 20px; border-radius: 16px; color: #10207a; background: #e4ecff; font-weight: 600; }
+.zm-gate p { min-height: 1.5em; margin-top: 8px; color: #ffc2b0; }
 /* Izlar halqasi: har bir chizma yo‘nilgan muz ichida */
 .zm-ring { --w: clamp(176px, 47vw, 290px); --r: calc(var(--w) * var(--reach)); position: relative; display: grid; justify-items: center; width: 100vw; margin: 46px calc(50% - 50vw) 0; padding: 74px 0 20px; overflow: clip; perspective: 1150px; perspective-origin: 50% -18%; touch-action: pan-y; cursor: grab; user-select: none; -webkit-user-select: none; -webkit-mask-image: linear-gradient(90deg, transparent, #000 9% 91%, transparent); mask-image: linear-gradient(90deg, transparent, #000 9% 91%, transparent); }
 .zm-ring:active { cursor: grabbing; }
