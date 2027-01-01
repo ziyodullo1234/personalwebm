@@ -5,7 +5,6 @@ import {
   ArrowUpRight,
   BookOpen,
   FastForward,
-  CarFront,
   Github,
   Instagram,
   Maximize2,
@@ -14,7 +13,6 @@ import {
   Play,
   Rewind,
   Send,
-  Ship as ShipIcon,
   SkipBack,
   SkipForward,
   Volume2,
@@ -24,59 +22,14 @@ import {
 } from "lucide-react";
 import { SiNike } from "react-icons/si";
 
-import yorMusic from "./yor.mp3";
-import prichinMusic from "./prichin.mp3";
-import musiqa0 from "./musiqa.mp3";
-import musiqa1 from "./musiqa1.mp3";
-import musiqa2 from "./musiqa2.mp3";
-
 import video0 from "./video.mp4";
 import video1 from "./video1.mp4";
 import video2 from "./video2.mp4";
 import video3 from "./video3.mp4";
-import video4 from "./video4.mp4";
 
 import photo from "./rasm2.jpg";
 
-const TRACKS = [
-  {
-    title: "Yor",
-    artist: "G‘aybulla Tursunov",
-    src: yorMusic,
-    color: "#ffc98a",
-    sky: "linear-gradient(#17384f, #8a5f6d 42%, #f2a27a 74%, #ffd9a8)",
-  },
-  {
-    title: "100 причин",
-    artist: "Xcho, Пабло, Mr Lambo",
-    src: prichinMusic,
-    color: "#8fd6e8",
-    sky: "linear-gradient(#0a2440, #1f5f83 45%, #7fc1d4 78%, #dff3f4)",
-  },
-  {
-    title: "Musiqa", // musiqa.mp3
-    artist: "",
-    src: musiqa0,
-    color: "#f7b0a1",
-    sky: "linear-gradient(#1d2b4a, #7a4a68 44%, #e88a7d 76%, #ffd3b8)",
-  },
-  {
-    title: "Ты и Я",
-    artist: "Xcho",
-    src: musiqa1,
-    color: "#a9dfc0",
-    sky: "linear-gradient(#0b2b3a, #2a6f73 45%, #86c9ae 78%, #e6f5dc)",
-  },
-  {
-    title: "Daydi",
-    artist: "G‘aybulla Tursunov",
-    src: musiqa2,
-    color: "#f3d98b",
-    sky: "linear-gradient(#14284a, #4b5f86 44%, #c9a77f 76%, #fbe6b0)",
-  },
-];
-
-const VIDEOS = [video0, video1, video2, video3, video4];
+const VIDEOS = [video0, video1, video2, video3];
 
 const TELEGRAM = "https://t.me/erkinovziyodullo";
 const PHONE = { label: "+998 95 057 10 17", url: "tel:+998950571017" };
@@ -521,7 +474,7 @@ function useSnow() {
 
     // Mayda, ko‘zga ko‘rinmas qor: hamma joy bir tekis to‘lib borsin
     const feed = window.setInterval(() => {
-      if (document.hidden || root.querySelector(".zh-trip[open]")) return; // sayohatda qor dam oladi
+      if (document.hidden || root.querySelector('[data-big="true"]')) return; // katta ekranda qor dam oladi
       measure();
       for (const h of heaps) {
         if (!h.live) continue;
@@ -1359,16 +1312,68 @@ function useSeen<T extends HTMLElement>() {
   return [ref, seen] as const;
 }
 
-type MediaRefs = {
-  video: Box<HTMLVideoElement>;
-  audio: Box<HTMLAudioElement>;
-};
+/* Katta ekran ortidagi sakkiz qirrali girih naqshi */
+const GIRIH = Array.from({ length: 6 }, (_, n) => 97 * 0.765 ** n)
+  .flatMap((r, n) => {
+    const at = (k: number, R = r) =>
+      `${(Math.cos((k * Math.PI) / 8) * R).toFixed(2)} ${(Math.sin((k * Math.PI) / 8) * R).toFixed(2)}`;
+    const squares = [0, 2].map((k) => `M${[0, 4, 8, 12].map((i) => at(k + i)).join("L")}Z`);
+    const ring = `M${Array.from({ length: 8 }, (_, i) => `${at(i * 2)}L${at(i * 2 + 1, r * 0.54)}`).join("L")}Z`;
+    return n % 2 ? squares : [...squares, ring];
+  })
+  .join("");
+
+type Voice = { level: () => number; stop: () => void };
+
+/* Tilovat ovozining kuchi (0..1). Tovush yo‘liga tegmaydi: faqat nusxasini eshitadi.
+   Brauzer nusxa bermasa (iPhone), nur sokin nafas oladi */
+function listen(video: HTMLVideoElement): Voice {
+  const calmly: Voice = {
+    level: () => 0.34 + 0.2 * Math.sin(video.currentTime * 1.9) + 0.12 * Math.sin(video.currentTime * 4.3),
+    stop: () => {},
+  };
+  const source = video as HTMLVideoElement & { captureStream?: () => MediaStream };
+  if (!source.captureStream) return calmly;
+  try {
+    const stream = source.captureStream();
+    stream.getVideoTracks().forEach((track) => track.stop());
+    const tracks = stream.getAudioTracks();
+    if (!tracks.length) return calmly;
+    const ctx = new AudioContext();
+    const ear = ctx.createAnalyser();
+    ear.fftSize = 512;
+    ctx.createMediaStreamSource(new MediaStream(tracks)).connect(ear);
+    const wave = new Uint8Array(ear.fftSize);
+    return {
+      level: () => {
+        if (ctx.state !== "running") return calmly.level();
+        ear.getByteTimeDomainData(wave);
+        let sum = 0;
+        for (const v of wave) sum += (v - 128) ** 2;
+        return Math.min(Math.sqrt(sum / wave.length) / 34, 1);
+      },
+      stop: () => {
+        tracks.forEach((track) => track.stop());
+        ctx.close().catch(() => {});
+      },
+    };
+  } catch {
+    return calmly;
+  }
+}
 
 /* ==================== VIDEO (3D karusel) ==================== */
-/* Boshqaruv: bir bosish — to‘xtatish, ikki marta bosish — 5 soniya, bosib turish — 2 barobar tezlik */
+/* Bosilganda video katta ekranda ochiladi. U yerda: bir bosish — to‘xtatish, ikki marta bosish — 5 soniya, bosib turish — 2 barobar tezlik */
 const JUMP = 5;
 
-function VideoPlayer({ video, audio }: MediaRefs) {
+function VideoPlayer() {
+  const video = useRef<HTMLVideoElement | null>(null);
+  const stage = useRef<HTMLDivElement>(null);
+  const halo = useRef<HTMLSpanElement>(null);
+  const girih = useRef<HTMLSpanElement>(null);
+  const waves = useRef<(HTMLSpanElement | null)[]>([]);
+  const was = useRef<DOMRect | null>(null); // video katta ekrandan oldin turgan joy
+  const [big, setBig] = useState(false);
   const [index, setIndex] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [muted, setMuted] = useState(false);
@@ -1459,10 +1464,136 @@ function VideoPlayer({ video, audio }: MediaRefs) {
     setJumped((was) => ({ key: was.key + 1, side }));
   };
 
+  const open = () => {
+    const v = video.current;
+    if (!v) return;
+    was.current = v.getBoundingClientRect();
+    stopped.current = false;
+    v.muted = false;
+    v.play().catch(() => {});
+    const hold = section.current?.parentElement;
+    if (hold) hold.style.minHeight = `${hold.offsetHeight}px`;
+    setBig(true);
+    if (!calm()) navigator.vibrate?.([22, 50, 14]);
+  };
+
+  // Butun bo‘lim eng ustki qatlamga chiqadi: video qayta yuklanmaydi, ovoz uzilmaydi
+  useLayoutEffect(() => {
+    const box = section.current;
+    const v = items.current[index];
+    const slide = v?.closest<HTMLElement>(".zh-slide");
+    if (!big || !box || !v || !slide || !reel.current) return;
+    const hold = box.parentElement;
+    const line = reel.current;
+    const centre = () =>
+      line.scrollTo({ left: slide.offsetLeft + slide.offsetWidth / 2 - line.clientWidth / 2, behavior: "instant" });
+    if (box.showPopover) {
+      box.setAttribute("popover", "auto");
+      box.showPopover();
+    }
+    const onToggle = (e: Event) => (e as ToggleEvent).newState === "closed" && setBig(false);
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setBig(false);
+    box.addEventListener("toggle", onToggle);
+    window.addEventListener("keydown", onKey);
+    centre();
+    box.querySelector<HTMLElement>(".zh-shut")?.focus({ preventScroll: true });
+
+    const from = was.current;
+    const to = v.getBoundingClientRect();
+    if (from && to.width && !calm()) {
+      const dx = from.left + from.width / 2 - to.left - to.width / 2;
+      const dy = from.top + from.height / 2 - to.top - to.height / 2;
+      line.animate(
+        [{ transform: `translate(${dx}px, ${dy}px) scale(${from.width / to.width})` }, { transform: "none" }],
+        { duration: 620, easing: EASE },
+      );
+      // Ochilganda ekran bir titrab, tinchiydi
+      const quake = Array.from({ length: 13 }, (_, i) => {
+        const force = 9 * (1 - i / 12) ** 1.6;
+        const side = i % 2 ? 1 : -1;
+        return {
+          transform: `translate(${side * force}px, ${side * force * -0.5}px) rotate(${side * force * 0.07}deg)`,
+        };
+      });
+      box.querySelector(".zh-stage")?.animate(quake, { duration: 760, delay: 260 });
+      waves.current.forEach((ring, i) =>
+        ring?.animate(
+          [
+            { transform: "scale(0.5)", opacity: 0.9 },
+            { transform: "scale(2.1)", opacity: 0 },
+          ],
+          { duration: 1300, delay: 240 + i * 170, easing: "ease-out" },
+        ),
+      );
+    }
+    return () => {
+      box.removeEventListener("toggle", onToggle);
+      window.removeEventListener("keydown", onKey);
+      if (box.hasAttribute("popover")) {
+        if (box.matches(":popover-open")) box.hidePopover();
+        box.removeAttribute("popover");
+      }
+      hold?.style.removeProperty("min-height");
+      requestAnimationFrame(() => {
+        const now = video.current?.closest<HTMLElement>(".zh-slide");
+        if (now)
+          line.scrollTo({ left: now.offsetLeft + now.offsetWidth / 2 - line.clientWidth / 2, behavior: "instant" });
+      });
+    };
+    // Katta ekranda keyingi videoga o‘tilganda qayta ochilmasin
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [big]);
+
+  // Nur, halqalar va ekran tilovat ovozi bilan birga titraydi
+  useEffect(() => {
+    const v = items.current[index];
+    if (!big || !playing || !v || calm()) return;
+    const voice = listen(v);
+    let raf = 0;
+    let level = 0;
+    let slow = 0;
+    let last = 0;
+    let ring = 0;
+    const step = (now: number) => {
+      const loud = v.muted ? 0.2 : voice.level();
+      level += (loud - level) * (loud > level ? 0.24 : 0.07);
+      slow += (level - slow) * 0.02;
+      if (halo.current) {
+        halo.current.style.transform = `scale(${(0.86 + level * 0.34).toFixed(3)})`;
+        halo.current.style.opacity = (0.34 + level * 0.66).toFixed(3);
+      }
+      if (girih.current) girih.current.style.opacity = (0.2 + level * 0.7).toFixed(3);
+      if (stage.current) {
+        const x = (Math.sin(now / 23) + Math.sin(now / 37)) * level * 1.3;
+        const y = (Math.cos(now / 29) + Math.sin(now / 19)) * level * 1.1;
+        stage.current.style.transform = `translate(${x.toFixed(2)}px, ${y.toFixed(2)}px) scale(${(1 + level * 0.014).toFixed(4)})`;
+      }
+      if (level > slow + 0.07 && now - last > 620) {
+        last = now;
+        ring = (ring + 1) % 3;
+        waves.current[ring]?.animate(
+          [
+            { transform: "scale(0.62)", opacity: 0.25 + level * 0.6 },
+            { transform: "scale(1.9)", opacity: 0 },
+          ],
+          { duration: 1900, easing: "cubic-bezier(0.2, 0.6, 0.4, 1)" },
+        );
+      }
+      raf = requestAnimationFrame(step);
+    };
+    raf = requestAnimationFrame(step);
+    return () => {
+      cancelAnimationFrame(raf);
+      voice.stop();
+      stage.current?.style.removeProperty("transform");
+    };
+  }, [big, playing, index]);
+
   const onTap = (i: number, x: number, at: number, box: DOMRect) => {
     if (i !== index) return goTo(i);
     const t = tap.current;
     if (t.held) return;
+    if (!big) return open();
     const side = x < box.left + box.width / 2 ? -1 : 1;
     if (t.wait || at - t.last < 600) {
       window.clearTimeout(t.wait);
@@ -1501,7 +1632,6 @@ function VideoPlayer({ video, audio }: MediaRefs) {
   const toggleMute = () => {
     const v = video.current;
     if (!v) return;
-    if (v.muted) audio.current?.pause(); // ikki ovoz ustma-ust tushmasin
     v.muted = !v.muted;
   };
 
@@ -1569,1113 +1699,148 @@ function VideoPlayer({ video, audio }: MediaRefs) {
   };
 
   return (
-    <section ref={section} aria-label="Video" className="zh-video" data-seen={seen}>
-      <div className="zh-stage">
-        <canvas ref={glow} width={12} height={16} className="zh-glow" aria-hidden="true" />
-        <div ref={reel} className="zh-reel" onScroll={onScroll} onTouchMove={onSwipe} onWheel={onSwipe}>
-          {VIDEOS.map((src, i) => (
-            <div key={i} className="zh-slide" data-active={i === index} data-playing={i === index && playing}>
-              <div className="zh-frame">
-                <video
+    <div className="zh-hold">
+      <section ref={section} aria-label="Video" className="zh-video" data-seen={seen} data-big={big}>
+        {big && (
+          <button type="button" className="zh-shut" onClick={() => setBig(false)} aria-label="Katta ekranni yopish">
+            <X size={24} />
+          </button>
+        )}
+        <div ref={stage} className="zh-stage">
+          {big && (
+            <div className="zh-nur" aria-hidden="true">
+              <span ref={halo} className="zh-halo" />
+              <span ref={girih} className="zh-girih">
+                <svg viewBox="-100 -100 200 200">
+                  <path d={GIRIH} fill="none" stroke="#ffdc9c" strokeWidth="0.3" />
+                </svg>
+              </span>
+              {[0, 1, 2].map((n) => (
+                <span
+                  key={n}
                   ref={(el) => {
-                    items.current[i] = el;
+                    waves.current[n] = el;
                   }}
-                  src={`${src}#t=0.001`}
-                  playsInline
-                  preload={Math.abs(i - index) < 2 ? "metadata" : "none"}
-                  onLoadedMetadata={(e) => {
-                    // Video qanday o‘lchamda bo‘lsa, ramka ham shunday: kesilmaydi, qora chet qolmaydi
-                    const v = e.currentTarget;
-                    const slide = v.closest<HTMLElement>(".zh-slide");
-                    if (!v.videoWidth || !slide) return;
-                    const before = slide.offsetWidth;
-                    slide.style.setProperty("--ratio", String(v.videoWidth / v.videoHeight));
-                    if (slide.offsetWidth !== before) {
-                      if (!swiping.current) goal.current ??= index;
-                      onScroll();
-                    }
-                  }}
-                  onClick={(e) => onTap(i, e.clientX, e.timeStamp, e.currentTarget.getBoundingClientRect())}
-                  onPointerDown={() => onHold(i)}
-                  onPointerUp={onRelease}
-                  onPointerCancel={onRelease}
-                  onPointerLeave={onRelease}
-                  onContextMenu={(e) => e.preventDefault()}
-                  onPlay={() => i === index && setPlaying(true)}
-                  onPause={() => i === index && setPlaying(false)}
-                  onVolumeChange={(e) => {
-                    if (i !== index) return;
-                    wantMuted.current = e.currentTarget.muted;
-                    setMuted(e.currentTarget.muted);
-                  }}
-                  onEnded={() => i === index && goTo(index + 1)}
+                  className="zh-wave"
                 />
-                <span className="zh-slide-play" aria-hidden="true">
-                  <Play size={34} fill="currentColor" />
-                </span>
-                {i === index && fast && (
-                  <span className="zh-fast" aria-hidden="true">
-                    2× <FastForward size={16} fill="currentColor" />
-                  </span>
-                )}
-                {i === index && jumped.key > 0 && (
-                  <span key={jumped.key} className="zh-jump" data-side={jumped.side} aria-hidden="true">
-                    {jumped.side > 0 ? <FastForward fill="currentColor" /> : <Rewind fill="currentColor" />}
-                    {JUMP} soniya
-                  </span>
-                )}
-                <SnowCap max={20} />
-              </div>
-            </div>
-          ))}
-        </div>
-        {muted && (
-          <button type="button" onClick={toggleMute} className="zh-unmute">
-            <VolumeX size={16} /> Ovozni yoqish
-          </button>
-        )}
-      </div>
-
-      <div className="zh-remote">
-        <SnowCap max={13} />
-        <Seek key={index} media={video} src={VIDEOS[index]} />
-        <div className="zh-remote-row">
-          <button
-            type="button"
-            onClick={toggleMute}
-            aria-label={muted ? "Video ovozini yoqish" : "Video ovozini o‘chirish"}
-            className="zh-icon"
-          >
-            {muted ? <VolumeX size={22} /> : <Volume2 size={22} />}
-          </button>
-          <button type="button" onClick={() => goTo(index - 1)} aria-label="Oldingi video" className="zh-icon">
-            <SkipBack size={22} fill="currentColor" />
-          </button>
-          <button
-            type="button"
-            onClick={togglePlay}
-            data-on={playing}
-            aria-label={playing ? "Videoni to‘xtatish" : "Videoni ijro etish"}
-            className="zh-play zh-play-red"
-          >
-            <Pause size={26} fill="currentColor" />
-            <Play size={26} fill="currentColor" />
-          </button>
-          <button type="button" onClick={() => goTo(index + 1)} aria-label="Keyingi video" className="zh-icon">
-            <SkipForward size={22} fill="currentColor" />
-          </button>
-          <button type="button" onClick={fullscreen} aria-label="Videoni to‘liq ekranda ochish" className="zh-icon">
-            <Maximize2 size={20} />
-          </button>
-        </div>
-        <div className="zh-steps">
-          {VIDEOS.map((_, n) => (
-            <button
-              key={n}
-              type="button"
-              onClick={() => goTo(n)}
-              aria-label={`${n + 1}-video`}
-              aria-current={n === index || undefined}
-            />
-          ))}
-        </div>
-      </div>
-    </section>
-  );
-}
-
-/* ==================== MUSIQA (kanat yo‘li) ==================== */
-/* Qo‘shiq boshlanganda kabina pastdagi bekatdan chiqadi va tugaganda cho‘qqiga yetadi */
-const cable = (t: number) => [36 + 328 * t, 198 - 124 * t + 52 * t * (1 - t)];
-const CABLE = `M${Array.from({ length: 41 }, (_, i) =>
-  cable(i / 40)
-    .map((n) => n.toFixed(1))
-    .join(" "),
-).join("L")}`;
-const slopeY = (x: number) => 262 - 150 * Math.min(1, Math.max(0, (x - 30) / 330)) ** 1.15 + 5 * Math.sin(x / 17);
-const SLOPE = `M0 281V262${Array.from({ length: 41 }, (_, i) => `L${i * 10} ${slopeY(i * 10).toFixed(1)}`).join("")}V281Z`;
-/* Qiyalikdagi archalar: musiqa chalinganda har biri o‘z ritmida raqsga tushadi */
-const TREES = [54, 76, 104, 126, 152, 178, 200, 226, 250, 286, 312, 334].map((x, i) => {
-  const h = 26 + noise(i + 4) * 24;
-  return {
-    d: pine(0, 0, h),
-    box: `${-h * 0.25} ${-h} ${h * 0.5} ${h + 10}`,
-    style: cssVars({
-      "--beat": `${(0.42 + noise(i + 11) * 0.3).toFixed(2)}s`,
-      left: `${(x - h * 0.25) / 4}%`,
-      top: `${(slopeY(x) + 5 - h) / 2.8}%`,
-      width: `${h / 8}%`,
-      height: `${(h + 10) / 2.8}%`,
-    } as Record<`--${string}`, string>),
-  };
-});
-const PYLONS = [0.34, 0.68]
-  .map((t) => {
-    const [x, y] = cable(t);
-    return `M${x} ${y - 4}V${slopeY(x) + 6}M${x - 9} ${y - 1}H${x + 9}`;
-  })
-  .join("");
-const BACK_PEAKS = [
-  [70, 120, 130],
-  [330, 96, 150],
-  [190, 66, 150],
-].map(([x, y, half], i) => peak(x, y, half, 280, i + 21));
-
-type CableProps = { media: Box<HTMLMediaElement>; ridge: Box<HTMLElement>; src: string; playing: boolean };
-
-function CableCar({ media, ridge, src, playing }: CableProps) {
-  const outer = useRef<HTMLSpanElement>(null);
-  const inner = useRef<HTMLSpanElement>(null);
-  const cabin = useRef<HTMLSpanElement>(null);
-  const { props, now, total } = usePlayhead(media, src, (timing) => [
-    ...reveal(outer.current!, inner.current!, timing, 9, 91),
-    // Kabina ko‘tarilgani sari uzoqdagi tog‘lar ortda qoladi
-    ridge.current!.animate([{ transform: "translate(0, 0)" }, { transform: "translate(-9%, 7%)" }], timing),
-    cabin.current!.animate(
-      Array.from({ length: 33 }, (_, i) => {
-        const [x, y] = cable(i / 32);
-        return { transform: `translate(${x / 4}%, ${y / 2.8}%)` };
-      }),
-      timing,
-    ),
-  ]);
-  return (
-    <>
-      <span ref={outer} className="zh-wire">
-        <span ref={inner}>
-          <svg viewBox="0 0 400 280">
-            <path d={CABLE} />
-          </svg>
-        </span>
-      </span>
-      <span ref={cabin} className="zh-cabin">
-        <svg viewBox="0 0 48 60" data-playing={playing}>
-          <path d="M24 0V17M17 3H31" stroke="#e6f1f3" strokeWidth="2.6" strokeLinecap="round" />
-          <rect x="3" y="16" width="42" height="38" rx="11" fill="#ff6b4a" />
-          <path d="M3 41H45V43C45 49 40 54 34 54H14C8 54 3 49 3 43Z" fill="#d94a30" />
-          <rect className="zh-cabin-light" x="8" y="22" width="14" height="15" rx="4" />
-          <rect className="zh-cabin-light" x="26" y="22" width="14" height="15" rx="4" />
-          <path d="M4 20C7 12 16 14 24 12.500S41 12 44 20C36 23 30 19 24 20.500S10 24 4 20Z" fill="#f6fcfd" />
-        </svg>
-      </span>
-      <input {...props} aria-label="Qo‘shiq vaqti" />
-      <span ref={now} className="zh-clock" />
-      <span ref={total} className="zh-clock zh-clock-end" />
-    </>
-  );
-}
-
-function MusicPlayer({ video, audio }: MediaRefs) {
-  const [i, setI] = useState(0);
-  const [playing, setPlaying] = useState(false);
-  const [section, seen] = useSeen<HTMLElement>();
-  const [started, setStarted] = useState(false);
-  const [away, setAway] = useState(false);
-  const ridge = useRef<HTMLSpanElement>(null);
-  const dialog = useRef<HTMLDialogElement>(null);
-  const [ride, setRide] = useState<Ride | null>(null);
-  const [trip, setTrip] = useState<{ view: "ask" | "ride"; track: number; from: { x: number; y: number } } | null>(
-    null,
-  );
-  const resume = useRef(false); // sayohatdan qaytganda video davom etadi
-  const track = TRACKS[i];
-
-  // Pleyer ekrandan chiqib ketsa, musiqa tepadagi kichik pleyerda qoladi
-  useEffect(() => {
-    const io = new IntersectionObserver(([entry]) => setAway(!entry.isIntersecting), { threshold: 0.2 });
-    if (section.current) io.observe(section.current);
-    return () => io.disconnect();
-  }, [section]);
-
-  const play = (n = i) => {
-    const a = audio.current;
-    if (!a) return;
-    const next = wrap(n, TRACKS.length);
-    if (next !== i) {
-      a.src = TRACKS[next].src;
-      setI(next);
-    }
-    a.play().catch(() => {});
-  };
-
-  const toggle = () => (playing ? audio.current?.pause() : play());
-
-  const middle = () => ({ x: window.innerWidth / 2, y: window.innerHeight / 2 });
-  // Musiqa bosilganda avval "Nimada ketamiz?" deb so‘raladi
-  const ask = (n = i) => setTrip({ view: "ask", track: n, from: middle() });
-
-  const depart = (next: Ride, x: number, y: number, n?: number) => {
-    setRide(next);
-    setTrip({ view: "ride", track: n ?? i, from: x || y ? { x, y } : middle() });
-    if (n !== undefined) play(n);
-    const v = video.current;
-    if (v && !v.paused) {
-      resume.current = true;
-      v.pause();
-    }
-  };
-
-  const leave = () => {
-    const box = dialog.current;
-    if (!box?.open) return;
-    const out = box.animate([{ opacity: 1 }, { opacity: 0 }], { duration: calm() ? 1 : 300, easing: "ease-in" });
-    out.onfinish = () => {
-      box.close();
-      setTrip(null);
-      if (resume.current) video.current?.play().catch(() => {});
-      resume.current = false;
-    };
-  };
-
-  const isOpen = trip !== null;
-  useEffect(() => {
-    if (isOpen && !dialog.current?.open) dialog.current?.showModal();
-  }, [isOpen]);
-
-  // Sayohat ochiqligida orqadagi sahifa to‘xtab turadi
-  const view = trip?.view ?? "";
-  useLayoutEffect(() => {
-    const page = section.current?.closest<HTMLElement>(".zh");
-    if (!page) return;
-    page.dataset.away = view;
-    document.documentElement.style.overflow = view ? "hidden" : "";
-    return () => {
-      document.documentElement.style.overflow = "";
-    };
-  }, [view, section]);
-
-  // Telefonning qulf ekranida qo‘shiq nomi, rasm va boshqaruv tugmalari chiqadi
-  useEffect(() => {
-    if (!playing || !("mediaSession" in navigator)) return;
-    const session = navigator.mediaSession;
-    session.metadata = new MediaMetadata({
-      title: track.title,
-      artist: track.artist,
-      artwork: [{ src: new URL(photo, window.location.href).href }],
-    });
-    session.setActionHandler("previoustrack", () => play(i - 1));
-    session.setActionHandler("nexttrack", () => play(i + 1));
-    return () => {
-      session.setActionHandler("previoustrack", null);
-      session.setActionHandler("nexttrack", null);
-    };
-    // play faqat i ga bog‘liq
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [playing, i]);
-
-  return (
-    <section
-      ref={section}
-      aria-label="Musiqa"
-      className="zh-music"
-      data-playing={playing}
-      data-seen={seen}
-      style={cssVars({ "--track": track.color })}
-    >
-      <audio
-        ref={audio}
-        src={TRACKS[0].src}
-        preload="metadata"
-        onPlay={() => {
-          setPlaying(true);
-          setStarted(true);
-          if (video.current) video.current.muted = true; // video ovozsiz davom etadi
-        }}
-        onPause={() => setPlaying(false)}
-        onEnded={() => play(i + 1)}
-      />
-
-      <div className="zh-mini" data-on={started && away}>
-        <button
-          type="button"
-          className="zh-mini-info"
-          aria-label="Musiqa pleyeriga o‘tish"
-          onClick={() => section.current?.scrollIntoView({ behavior: calm() ? "auto" : "smooth", block: "center" })}
-        >
-          <span className="zh-mini-art" style={{ background: track.sky }}>
-            <span className="zh-bars" style={cssVars({ "--tone": "#fff" })} aria-current="true">
-              <i />
-              <i />
-              <i />
-            </span>
-          </span>
-          <span className="zh-mini-text">
-            <b>{track.title}</b>
-            <span>{track.artist}</span>
-          </span>
-        </button>
-        <button
-          type="button"
-          onClick={toggle}
-          data-on={playing}
-          aria-label={playing ? "Musiqani to‘xtatish" : "Musiqani ijro etish"}
-          className="zh-play"
-        >
-          <Pause size={20} fill="currentColor" />
-          <Play size={20} fill="currentColor" />
-        </button>
-        <button type="button" onClick={() => play(i + 1)} aria-label="Keyingi qo‘shiq" className="zh-icon">
-          <SkipForward size={20} fill="currentColor" />
-        </button>
-        <button
-          type="button"
-          onClick={() => {
-            audio.current?.pause();
-            setStarted(false);
-          }}
-          aria-label="Kichik pleyerni yopish"
-          className="zh-icon"
-        >
-          <X size={20} />
-        </button>
-      </div>
-
-      <div className="zh-card">
-        <SnowCap max={22} />
-        <Bird className="zh-bird" />
-        <div className="zh-view">
-          {TRACKS.map((t, n) => (
-            <span key={t.title} className="zh-dusk" data-on={n === i} style={{ background: t.sky }} />
-          ))}
-          <span className="zh-sun" />
-          <span ref={ridge} className="zh-ridge">
-            <svg viewBox="0 0 400 280" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
-              {BACK_PEAKS.map((p) => (
-                <g key={p.body}>
-                  <path d={p.body} fill="url(#zh-g-peak)" />
-                  <path d={p.shade} fill="#2d6474" opacity=".55" />
-                </g>
               ))}
-            </svg>
-          </span>
-          <svg viewBox="0 0 400 280" aria-hidden="true">
-            <defs>
-              <linearGradient id="zh-g-peak" x1="0" y1="60" x2="0" y2="280" gradientUnits="userSpaceOnUse">
-                <stop stopColor="#f1f5f5" stopOpacity=".95" />
-                <stop offset=".6" stopColor="#8fb9c3" stopOpacity=".7" />
-                <stop offset="1" stopColor="#5e95a2" stopOpacity=".5" />
-              </linearGradient>
-              <linearGradient id="zh-g-slope" x1="0" y1="110" x2="0" y2="280" gradientUnits="userSpaceOnUse">
-                <stop stopColor="#eef7f9" />
-                <stop offset=".35" stopColor="#a9ccd5" />
-                <stop offset="1" stopColor="#2f6a78" />
-              </linearGradient>
-            </defs>
-            <path d={SLOPE} fill="url(#zh-g-slope)" />
-            <path d={PYLONS} stroke="#0d2f3a" strokeWidth="3.500" strokeLinecap="round" />
-            <path d={CABLE} fill="none" stroke="#0d2f3a" strokeOpacity=".65" strokeWidth="1.800" />
-            {/* pastki bekat */}
-            <path fill="#0d2f3a" d="M8 236H46V272H8Z" />
-            <path fill="#f6fcfd" d="M2 239L27 217L52 239Q49 243 45 241L27 226L9 241Q5 243 2 239Z" />
-            <rect className="zh-lamp" x="15" y="246" width="10" height="11" rx="2" />
-            <rect className="zh-lamp" x="30" y="246" width="10" height="11" rx="2" />
-            {/* cho‘qqidagi bekat */}
-            <path fill="#0d2f3a" d="M354 78H392V130H354Z" />
-            <path fill="#f6fcfd" d="M347 82L373 58L399 82Q396 86 392 84L373 68L354 84Q350 86 347 82Z" />
-            <rect className="zh-lamp" x="368" y="92" width="11" height="13" rx="2" />
-          </svg>
-          {TREES.map((t) => (
-            <span key={t.d} className="zh-tree" style={t.style}>
-              <svg viewBox={t.box} preserveAspectRatio="none">
-                <path d={t.d} fill="#0d2f3a" />
-              </svg>
-            </span>
-          ))}
-          {trip?.view !== "ride" && <CableCar media={audio} ridge={ridge} src={track.src} playing={playing} />}
-        </div>
-
-        <div className="zh-deck">
-          <div className="zh-now" key={i}>
-            <h2>{track.title}</h2>
-            <p>{track.artist}</p>
+            </div>
+          )}
+          <canvas ref={glow} width={12} height={16} className="zh-glow" aria-hidden="true" />
+          <div ref={reel} className="zh-reel" onScroll={onScroll} onTouchMove={onSwipe} onWheel={onSwipe}>
+            {VIDEOS.map((src, i) => (
+              <div key={i} className="zh-slide" data-active={i === index} data-playing={i === index && playing}>
+                <div className="zh-frame">
+                  <video
+                    ref={(el) => {
+                      items.current[i] = el;
+                    }}
+                    src={`${src}#t=0.001`}
+                    playsInline
+                    preload={Math.abs(i - index) < 2 ? "metadata" : "none"}
+                    onLoadedMetadata={(e) => {
+                      // Video qanday o‘lchamda bo‘lsa, ramka ham shunday: kesilmaydi, qora chet qolmaydi
+                      const v = e.currentTarget;
+                      const slide = v.closest<HTMLElement>(".zh-slide");
+                      if (!v.videoWidth || !slide) return;
+                      const before = slide.offsetWidth;
+                      slide.style.setProperty("--ratio", String(v.videoWidth / v.videoHeight));
+                      if (slide.offsetWidth !== before) {
+                        if (!swiping.current) goal.current ??= index;
+                        onScroll();
+                      }
+                    }}
+                    onClick={(e) => onTap(i, e.clientX, e.timeStamp, e.currentTarget.getBoundingClientRect())}
+                    onPointerDown={() => onHold(i)}
+                    onPointerUp={onRelease}
+                    onPointerCancel={onRelease}
+                    onPointerLeave={onRelease}
+                    onContextMenu={(e) => e.preventDefault()}
+                    onPlay={() => i === index && setPlaying(true)}
+                    onPause={() => i === index && setPlaying(false)}
+                    onVolumeChange={(e) => {
+                      if (i !== index) return;
+                      wantMuted.current = e.currentTarget.muted;
+                      setMuted(e.currentTarget.muted);
+                    }}
+                    onEnded={() => i === index && goTo(index + 1)}
+                  />
+                  <span className="zh-slide-play" aria-hidden="true">
+                    <Play size={34} fill="currentColor" />
+                  </span>
+                  {i === index && fast && (
+                    <span className="zh-fast" aria-hidden="true">
+                      2× <FastForward size={16} fill="currentColor" />
+                    </span>
+                  )}
+                  {i === index && jumped.key > 0 && (
+                    <span key={jumped.key} className="zh-jump" data-side={jumped.side} aria-hidden="true">
+                      {jumped.side > 0 ? <FastForward fill="currentColor" /> : <Rewind fill="currentColor" />}
+                      {JUMP} soniya
+                    </span>
+                  )}
+                  <SnowCap max={20} />
+                </div>
+              </div>
+            ))}
           </div>
-          <button type="button" onClick={() => play(i - 1)} aria-label="Oldingi qo‘shiq" className="zh-icon">
-            <SkipBack size={24} fill="currentColor" />
-          </button>
-          <button
-            type="button"
-            onClick={() => (playing ? toggle() : ask())}
-            data-on={playing}
-            aria-label={playing ? "Musiqani to‘xtatish" : "Musiqani ijro etish"}
-            className="zh-play"
-          >
-            <Pause size={28} fill="currentColor" />
-            <Play size={28} fill="currentColor" />
-          </button>
-          <button type="button" onClick={() => play(i + 1)} aria-label="Keyingi qo‘shiq" className="zh-icon">
-            <SkipForward size={24} fill="currentColor" />
-          </button>
+          {muted && (
+            <button type="button" onClick={toggleMute} className="zh-unmute">
+              <VolumeX size={16} /> Ovozni yoqish
+            </button>
+          )}
         </div>
 
-        <ul className="zh-queue" aria-label="Qo‘shiqlar">
-          {TRACKS.map((t, n) => (
-            <li key={t.title}>
+        <div className="zh-remote">
+          <SnowCap max={13} />
+          <Seek key={index} media={video} src={VIDEOS[index]} />
+          <div className="zh-remote-row">
+            <button
+              type="button"
+              onClick={toggleMute}
+              aria-label={muted ? "Video ovozini yoqish" : "Video ovozini o‘chirish"}
+              className="zh-icon"
+            >
+              {muted ? <VolumeX size={22} /> : <Volume2 size={22} />}
+            </button>
+            <button type="button" onClick={() => goTo(index - 1)} aria-label="Oldingi video" className="zh-icon">
+              <SkipBack size={22} fill="currentColor" />
+            </button>
+            <button
+              type="button"
+              onClick={togglePlay}
+              data-on={playing}
+              aria-label={playing ? "Videoni to‘xtatish" : "Videoni ijro etish"}
+              className="zh-play zh-play-red"
+            >
+              <Pause size={26} fill="currentColor" />
+              <Play size={26} fill="currentColor" />
+            </button>
+            <button type="button" onClick={() => goTo(index + 1)} aria-label="Keyingi video" className="zh-icon">
+              <SkipForward size={22} fill="currentColor" />
+            </button>
+            <button
+              type="button"
+              onClick={big ? fullscreen : open}
+              aria-label="Videoni katta ekranda ochish"
+              className="zh-icon"
+            >
+              <Maximize2 size={20} />
+            </button>
+          </div>
+          <div className="zh-steps">
+            {VIDEOS.map((_, n) => (
               <button
+                key={n}
                 type="button"
-                onClick={() => (!playing ? ask(n) : n === i ? toggle() : play(n))}
-                aria-current={n === i || undefined}
-                style={cssVars({ "--tone": t.color })}
-              >
-                <span className="zh-bars" aria-hidden="true">
-                  <i />
-                  <i />
-                  <i />
-                </span>
-                <span className="zh-queue-title">{t.title}</span>
-                <span className="zh-queue-artist">{t.artist}</span>
-              </button>
-            </li>
-          ))}
-        </ul>
-        {ride && playing && (
-          <button type="button" className="zh-return" onClick={(e) => depart(ride, e.clientX, e.clientY)}>
-            {ride === "ship" ? <ShipIcon size={21} /> : <CarFront size={21} />}
-            {ride === "ship" ? "Kemaga qaytish" : "Mashinaga qaytish"}
-          </button>
-        )}
-      </div>
-
-      <dialog
-        ref={dialog}
-        className="zh-trip"
-        data-view={trip?.view}
-        aria-label={trip?.view === "ask" ? "Nimada ketamiz?" : "Musiqali sayohat"}
-        onCancel={(e) => {
-          e.preventDefault();
-          leave();
-        }}
-      >
-        {trip?.view === "ask" && (
-          <Choice
-            onPick={(next, x, y) => depart(next, x, y, trip.track)}
-            onPlain={() => {
-              setRide(null);
-              play(trip.track);
-              leave();
-            }}
-            onClose={leave}
-          />
-        )}
-        {trip?.view === "ride" && ride && (
-          <Journey
-            key={ride}
-            ride={ride}
-            from={trip.from}
-            media={audio}
-            track={track}
-            playing={playing}
-            onToggle={toggle}
-            onStep={(step) => play(i + step)}
-            onSwitch={(x, y) => depart(ride === "ship" ? "car" : "ship", x, y)}
-            onClose={leave}
-          />
-        )}
-      </dialog>
-    </section>
-  );
-}
-
-/* ==================== SAYOHAT: KEMA YOKI MASHINA ==================== */
-type Ride = "ship" | "car";
-type Strip = { image: string; ratio: number };
-
-/* Takrorlanadigan manzara lentasi: bitta rasm, brauzer uni faqat yonga suradi */
-const strip = (w: number, h: number, body: string): Strip => ({
-  ratio: w / h,
-  image: `url("data:image/svg+xml,${encodeURIComponent(
-    `<svg xmlns='http://www.w3.org/2000/svg' width='${w}' height='${h}' viewBox='0 0 ${w} ${h}'>${body}</svg>`,
-  )}")`,
-});
-const fade = (id: string, from: string, to: string) =>
-  `<linearGradient id='${id}' x1='0' y1='0' x2='0' y2='1'><stop stop-color='${from}'/><stop offset='1' stop-color='${to}'/></linearGradient>`;
-
-/* Chetlari bir-biriga aniq ulanadigan to‘lqinli chiziq */
-const loopLine = (w: number, h: number, y: number, bumps: [number, number, number][]) => {
-  const at = (x: number) => y + bumps.reduce((sum, [n, a, s]) => sum + a * Math.sin((x / w) * Math.PI * 2 * n + s), 0);
-  const line = Array.from(
-    { length: 121 },
-    (_, i) => `L${((i * w) / 120).toFixed(1)} ${at((i * w) / 120).toFixed(1)}`,
-  ).join("");
-  return { at, line: `M${line.slice(1)}`, area: `M0 ${h}${line}V${h}Z` };
-};
-
-const TRIP_PEAKS = [
-  [150, 90, 330],
-  [560, 30, 380],
-  [900, 110, 300],
-  [1240, 54, 360],
-  [1500, 120, 280],
-].flatMap(([x, y, half], i) =>
-  [-1600, 0, 1600].map((shift) => ({ x: x + shift, ...peak(x + shift, y, half, 300, i + 41) })),
-);
-const FAR_STRIP = strip(
-  1600,
-  300,
-  `<defs>${fade("a", "#e6f1f3", "#5f93a5")}${fade("b", "#7ea9b9", "#4f8597")}</defs>` +
-    TRIP_PEAKS.map((p) => `<path fill='url(#a)' d='${p.body}'/><path fill='url(#b)' d='${p.shade}'/>`).join(""),
-);
-
-/* Dengizdagi orollar, uylar va mayoq */
-const isle = (x: number, half: number, tall: number) =>
-  `M${x - half} 260Q${x - half * 0.55} ${260 - tall * 0.5} ${x - half * 0.2} ${260 - tall}T${x + half * 0.5} ${260 - tall * 0.55}T${x + half} 260Z`;
-const house = (x: number, y: number, s: number) =>
-  `<path fill='#0d2f3a' d='M${x} ${y}h${s}v${s * 0.8}h${-s}z'/><path fill='#f6fcfd' d='M${x - 5} ${y + 2}L${x + s / 2} ${y - s * 0.55}L${x + s + 5} ${y + 2}z'/><path fill='#ffd98a' d='M${x + s * 0.2} ${y + s * 0.25}h${s * 0.22}v${s * 0.26}h${-s * 0.22}zM${x + s * 0.6} ${y + s * 0.25}h${s * 0.22}v${s * 0.26}h${-s * 0.22}z'/>`;
-const ISLES = strip(
-  2200,
-  260,
-  `<defs>${fade("a", "#dcecf0", "#2c6676")}</defs>` +
-    `<path fill='url(#a)' d='${isle(420, 300, 120)}${isle(1240, 210, 74)}${isle(1820, 260, 104)}'/>` +
-    `<path fill='#123f4b' d='${[250, 290, 330, 470, 520, 560, 600, 1130, 1165, 1330, 1690, 1730, 1910, 1950, 1990]
-      .map((x, i) => pine(x, 252 - (i % 4) * 7, 54 + noise(i + 5) * 42))
-      .join("")}'/>` +
-    house(372, 176, 26) +
-    house(414, 186, 22) +
-    `<path fill='#f6fcfd' d='M1232 194L1238 92H1262L1268 194Z'/><path fill='#ff6b4a' d='M1234.500 152L1236 126H1264L1265.500 152Z'/><path fill='#0d2f3a' d='M1234 78h32v14h-32z'/><path fill='#ffe08a' d='M1241 80h18v10h-18z'/><path fill='#ff6b4a' d='M1232 78L1250 62L1268 78z'/><circle cx='1250' cy='85' r='34' fill='#ffe08a' opacity='.25'/>` +
-    house(1800, 170, 24),
-);
-
-const wave = (top: string, low: string, foam: number, seed: number) => {
-  const crest = loopLine(900, 120, 18, [
-    [3, 8, seed],
-    [7, 3.5, seed * 2],
-    [2, 4, seed * 3],
-  ]);
-  return strip(
-    900,
-    120,
-    `<defs>${fade("a", top, low)}</defs><path fill='url(#a)' d='${crest.area}'/><path fill='none' stroke='#eafaff' stroke-opacity='${foam}' stroke-width='3' d='${crest.line}'/>` +
-      Array.from({ length: 9 }, (_, i) => {
-        const x = noise(i + seed * 7) * 820;
-        const y = 48 + noise(i + seed * 11) * 50;
-        return `<path stroke='#dff5fa' stroke-opacity='${foam * 0.45}' stroke-width='2.500' stroke-linecap='round' d='M${x} ${y}h${22 + noise(i + seed) * 46}'/>`;
-      }).join(""),
-  );
-};
-const WAVES = [
-  wave("#4b92a4", "#2f7488", 0.3, 1),
-  wave("#357d91", "#1f5d72", 0.42, 2.2),
-  wave("#286b80", "#164d61", 0.6, 3.1),
-  wave("#1b586c", "#0f3d4f", 0.7, 4.6),
-  wave("#134759", "#08222d", 0.8, 5.4),
-];
-
-/* Yo‘l bo‘yi: o‘rmon, keyin tungi shahar, yana o‘rmon */
-const CITY_W = 2800;
-const cityHill = loopLine(CITY_W, 300, 262, [
-  [2, 12, 0.4],
-  [5, 6, 1.7],
-]);
-const TOWERS = Array.from({ length: 24 }, (_, i) => {
-  const w = 34 + noise(i + 70) * 34;
-  const h = 70 + noise(i + 90) * 120 * Math.sin(((i + 2) / 27) * Math.PI) + 24;
-  const x = 960 + i * 41;
-  const y = cityHill.at(x) + 12 - h;
-  const cols = Math.floor((w - 10) / 11);
-  const rows = Math.floor((h - 26) / 15);
-  const lights = Array.from({ length: cols * rows }, (_, k) =>
-    noise(k + i * 13) > 0.42 ? `M${x + 8 + (k % cols) * 11} ${y + 11 + Math.floor(k / cols) * 15}h5v7h-5z` : "",
-  ).join("");
-  return `<path fill='${i % 2 ? "#17475a" : "#113a4b"}' d='M${x} ${y}h${w}v${h}h${-w}z'/><path fill='#eef8fa' d='M${x - 2} ${y - 4}h${w + 4}v5h${-w - 4}z'/><path fill='${i % 3 ? "#ffd98a" : "#ffb98a"}' d='${lights}'/>`;
-}).join("");
-const CITY = strip(
-  CITY_W,
-  300,
-  `<defs>${fade("a", "#cfe5ea", "#3a7485")}</defs>` +
-    `<path fill='#1c5463' d='${Array.from({ length: 58 }, (_, i) => i * 48 + noise(i + 3) * 30)
-      .filter((x) => x < 900 || x > 2020)
-      .map((x, i) => pine(x, cityHill.at(x) + 8, 60 + noise(i + 50) * 62))
-      .join("")}'/>` +
-    `<path fill='none' stroke='#113a4b' stroke-width='9' d='M1500 262L1512 40'/><path stroke='#113a4b' stroke-width='3' d='M1512 42V4'/><circle cx='1512' cy='70' r='15' fill='#17475a'/><circle cx='1512' cy='5' r='5' fill='#ff6b4a'/>` +
-    TOWERS +
-    `<path fill='url(#a)' d='${cityHill.area}'/>` +
-    house(620, cityHill.at(620) - 10, 30) +
-    house(2280, cityHill.at(2280) - 12, 32),
-);
-
-const lamp = (x: number) =>
-  `<circle cx='${x + 52}' cy='60' r='54' fill='#ffe08a' opacity='.14'/><circle cx='${x + 52}' cy='60' r='24' fill='#ffe08a' opacity='.25'/><path fill='none' stroke='#0d2f3a' stroke-width='6' stroke-linecap='round' d='M${x} 250V78Q${x} 50 ${x + 44} 52'/><path fill='#fff3c9' d='M${x + 38} 53h28l-5 9h-18z'/>`;
-const ROADSIDE = strip(
-  2400,
-  250,
-  [120, 720, 1320, 1920].map(lamp).join("") +
-    `<path stroke='#0d2f3a' stroke-width='7' d='M980 250V120M1150 250V120'/><rect x='930' y='54' width='270' height='92' rx='12' fill='#1f7a62' stroke='#f4fbfb' stroke-width='5'/><path fill='#f6fcfd' d='M926 58Q1000 34 1080 46T1204 58z'/><g fill='#f4fbfb' font-family='Arial,sans-serif' font-weight='700' font-size='30'><text x='952' y='94'>Andijon</text><text x='952' y='130'>Paxtaobod</text></g><path fill='none' stroke='#f4fbfb' stroke-width='6' stroke-linecap='round' stroke-linejoin='round' d='M1168 126V84M1155 97L1168 82L1181 97'/>` +
-    `<path fill='#0f4350' d='${[380, 460, 560, 1480, 1580, 1680, 2140, 2230].map((x, i) => pine(x, 246, 130 + noise(i + 17) * 80)).join("")}'/>` +
-    `<path stroke='#cfe3e8' stroke-width='9' d='M0 214H2400'/><path stroke='#7fa7b3' stroke-width='3' d='M0 220H2400'/><path stroke='#7fa7b3' stroke-width='7' d='${Array.from({ length: 24 }, (_, i) => `M${50 + i * 100} 214V250`).join("")}'/>`,
-);
-const LANE = strip(300, 20, `<path fill='#f1f6f7' d='M40 4H190V16H40z'/>`);
-const bank = loopLine(1200, 200, 70, [
-  [2, 15, 1],
-  [5, 8, 2.4],
-]);
-const BANK = strip(
-  1200,
-  200,
-  `<defs>${fade("a", "#f6fcfd", "#9cc6d1")}</defs><path fill='#0a2b36' d='${[160, 214, 820].map((x, i) => pine(x, 100, 50 + i * 6)).join("")}'/><path fill='url(#a)' d='${bank.area}'/>`,
-);
-
-/* go: lenta bir marta to‘liq o‘tadigan vaqt (soniya) */
-function Move({ s, name, go }: { s: Strip; name: string; go: number }) {
-  return (
-    <span className={`zj-strip ${name}`} style={cssVars({ "--ratio": s.ratio, "--go": `${go}s` })}>
-      <span style={{ backgroundImage: s.image }} />
-    </span>
-  );
-}
-
-/* Quloqchin taqqan yo‘lovchi */
-const Listener = () => (
-  <g>
-    <path fill="#1f6f7d" d="M-15 46Q-17 21 0 20T15 46Z" />
-    <path fill="#e9b793" d="M-5 12H6V24H-5Z" />
-    <circle cx="1" cy="4" r="12.500" fill="#f0c09c" />
-    <path fill="#2b1d1a" d="M-13 5Q-15 -13 3 -12Q15 -10 13 -1Q4 -4 -2 -3Q-3 5 -7 9Q-12 10 -13 5Z" />
-    <path fill="none" stroke="#f4fbfb" strokeWidth="3.500" strokeLinecap="round" d="M-4 2Q-8 -14 1 -14" />
-    <rect x="-8" y="0" width="9" height="12" rx="4" fill="#f4fbfb" stroke="#1f6f7d" strokeWidth="2" />
-    <path
-      fill="none"
-      stroke="#2b1d1a"
-      strokeWidth="1.600"
-      strokeLinecap="round"
-      d="M7 4Q9 6 11 4M7 11Q10 12.500 12 10"
-    />
-  </g>
-);
-
-const SHIP_BULBS = [
-  [262, 53],
-  [236, 71],
-  [209, 85],
-  [300, 62],
-  [322, 92],
-  [343, 126],
-  [362, 162],
-];
-
-function Ship() {
-  return (
-    <svg viewBox="0 0 400 290" aria-hidden="true">
-      <defs>
-        <linearGradient id="zj-hull" x1="0" y1="190" x2="0" y2="280" gradientUnits="userSpaceOnUse">
-          <stop stopColor="#ff8a68" />
-          <stop offset="1" stopColor="#b83b26" />
-        </linearGradient>
-        <linearGradient id="zj-cabin" x1="0" y1="90" x2="0" y2="200" gradientUnits="userSpaceOnUse">
-          <stop stopColor="#fff" />
-          <stop offset="1" stopColor="#c6dce2" />
-        </linearGradient>
-      </defs>
-      <path stroke="#0d2f3a" strokeWidth="5" strokeLinecap="round" d="M282 198V40M30 198V150" />
-      <path fill="#ff6b4a" d="M30 152L4 160L30 172Z" />
-      <path fill="none" stroke="#0d2f3a" strokeWidth="1.600" d="M282 44Q240 78 176 90M282 44Q330 84 378 190" />
-      {SHIP_BULBS.map(([x, y]) => (
-        <g key={x} fill="#ffe08a">
-          <circle cx={x} cy={y + 4} r="8" opacity=".3" />
-          <circle cx={x} cy={y + 4} r="3.300" />
-        </g>
-      ))}
-      <path fill="#ff6b4a" d="M118 60H152L156 104H114Z" />
-      <path fill="#0d2f3a" d="M117 60H153V70H116Z" />
-      <path fill="url(#zj-cabin)" d="M98 104H188Q196 104 197 112L200 146H94V108Q94 104 98 104Z" />
-      <path fill="url(#zj-cabin)" d="M66 144H232Q240 144 241 152L244 200H60V150Q60 144 66 144Z" />
-      <path fill="#f6fcfd" d="M88 104Q92 96 120 98T206 104Q206 110 198 109T92 110Q86 109 88 104Z" />
-      <path fill="#ffe08a" d="M108 116H132V134H108ZM140 116H164V134H140ZM172 116H189L191 134H172Z" />
-      {[90, 124, 158, 192, 222].map((x) => (
-        <g key={x}>
-          <circle cx={x} cy="172" r="11" fill="#0d2f3a" />
-          <circle cx={x} cy="172" r="7.500" fill="#ffd98a" />
-        </g>
-      ))}
-      <g transform="translate(318 152)">
-        <Listener />
-        <path fill="none" stroke="#143d4a" strokeWidth="11" strokeLinecap="round" d="M-3 44H20L24 58" />
-      </g>
-      <path
-        stroke="#f4fbfb"
-        strokeWidth="3"
-        fill="none"
-        d="M246 176H280M292 176H300M346 176H384M264 176V198M364 176V198"
-      />
-      <path fill="url(#zj-hull)" d="M14 194H392Q374 254 340 282H70Q30 262 14 194Z" />
-      <path fill="#f6fcfd" d="M14 194H392L388 207H17Z" />
-      <path fill="none" stroke="#fff" strokeOpacity=".35" strokeWidth="3" d="M26 224H376" />
-    </svg>
-  );
-}
-
-function Car() {
-  return (
-    <>
-      <svg viewBox="0 0 400 200" aria-hidden="true" className="zj-body">
-        <defs>
-          <linearGradient id="zj-paint" x1="0" y1="50" x2="0" y2="165" gradientUnits="userSpaceOnUse">
-            <stop stopColor="#ff9674" />
-            <stop offset=".55" stopColor="#ff6b4a" />
-            <stop offset="1" stopColor="#b83b26" />
-          </linearGradient>
-          <linearGradient id="zj-glass" x1="0" y1="50" x2="0" y2="100" gradientUnits="userSpaceOnUse">
-            <stop stopColor="#d7eef4" />
-            <stop offset="1" stopColor="#7fb4c4" />
-          </linearGradient>
-        </defs>
-        <path stroke="#0d2f3a" strokeWidth="4" d="M118 38H248M134 38V48M232 38V48" />
-        <rect x="126" y="10" width="52" height="27" rx="6" fill="#8c5f48" />
-        <path stroke="#ffd0a6" strokeWidth="4" d="M140 10V37M164 10V37" />
-        <rect x="182" y="17" width="40" height="20" rx="5" fill="#1f6f7d" />
-        <path stroke="#ffd76a" strokeWidth="4.500" strokeLinecap="round" d="M104 33H262Q268 33 270 28" />
-        <path fill="#f6fcfd" d="M126 11Q140 2 154 7T180 12Q176 15 152 13T126 11Z" />
-        <path
-          fill="url(#zj-paint)"
-          d="M22 146Q16 112 34 101L82 92L112 55Q118 47 130 47H232Q244 47 252 55L292 92L356 102Q382 108 384 146Q384 158 372 158H34Q24 158 22 146Z"
-        />
-        <path fill="url(#zj-glass)" d="M98 93L122 62Q126 57 134 57H174V93Z" />
-        <path fill="url(#zj-glass)" d="M184 57H230Q237 57 242 62L272 93H184Z" />
-        <clipPath id="zj-window">
-          <path d="M184 57H230Q237 57 242 62L272 93H184Z" />
-        </clipPath>
-        <g clipPath="url(#zj-window)">
-          <g transform="translate(216 73)">
-            <Listener />
-          </g>
-          <path stroke="#0d2f3a" strokeWidth="5" strokeLinecap="round" d="M250 96L242 80" />
-        </g>
-        <path fill="#fff" opacity=".4" d="M112 88L132 61H142L122 88ZM196 88L204 61H209L201 88Z" />
-        <path
-          fill="none"
-          stroke="#a5341f"
-          strokeWidth="2.500"
-          d="M179 52V150M100 100Q96 140 104 150H270Q280 128 276 98"
-        />
-        <path stroke="#ffd9c9" strokeWidth="5" strokeLinecap="round" d="M150 110H166M246 110H262" />
-        <path fill="#fff" opacity=".28" d="M34 108Q190 92 372 112V117Q190 99 32 116Z" />
-        <path fill="#fff6cf" d="M364 112Q382 114 382 130H366Q358 122 364 112Z" />
-        <path fill="#d11f1f" d="M24 114H34V132H21Q20 122 24 114Z" />
-        <path fill="#0d2f3a" d="M16 144H392V157Q392 162 386 162H22Q16 162 16 156Z" />
-        <path fill="#061c25" d="M58 160A41 41 0 0 1 140 160ZM264 160A41 41 0 0 1 346 160Z" />
-      </svg>
-      {[0, 1].map((n) => (
-        <span key={n} className="zj-wheel">
-          <svg viewBox="0 0 70 70">
-            <circle cx="35" cy="35" r="34" fill="#0a1a20" />
-            <circle cx="35" cy="35" r="21" fill="#dfecef" />
-            <path stroke="#466b77" strokeWidth="5" d="M35 15V55M15 35H55M21 21L49 49M49 21L21 49" />
-            <circle cx="35" cy="35" r="6" fill="#ff6b4a" />
-          </svg>
-        </span>
-      ))}
-    </>
-  );
-}
-
-const Gull = () => (
-  <span className="zj-gull">
-    <svg viewBox="0 0 60 30" aria-hidden="true">
-      <path fill="#f6fcfd" d="M30 18Q18 2 2 8Q16 10 26 22Q30 26 34 22Q44 10 58 8Q42 2 30 18Z" />
-    </svg>
-  </span>
-);
-
-/* Osmon qo‘shiq bilan birga yuradi: kechki shafaq, yulduzli tun, tong */
-function skyMotions(stage: HTMLElement, timing: KeyframeAnimationOptions) {
-  const run = (name: string, frames: Keyframe[]) =>
-    [...stage.querySelectorAll<HTMLElement>(name)].map((el) => el.animate(frames, timing));
-  const glow = (points: [number, number][]) => points.map(([offset, opacity]) => ({ offset, opacity }));
-  const lift = (points: [number, number][]) =>
-    points.map(([offset, y]) => ({ offset, transform: `translateY(${y}svh)` }));
-  return [
-    ...run(".zj-dusk", glow([[0, 1], [0.1, 1], [0.4, 0], [1, 0]])), // prettier-ignore
-    ...run(".zj-dawn", glow([[0, 0], [0.72, 0], [1, 1]])), // prettier-ignore
-    ...run(".zj-tint", glow([[0, 0], [0.12, 0.1], [0.44, 1], [0.7, 1], [1, 0]])), // prettier-ignore
-    ...run(".zj-sun", lift([[0, 0], [0.36, 42], [0.74, 42], [1, 0]])), // prettier-ignore
-    ...run(".zj-moon", lift([[0, 60], [0.2, 60], [0.5, 0], [0.66, 0], [0.92, 60], [1, 60]])), // prettier-ignore
-    ...run(".zj-sunpath", glow([[0, 1], [0.3, 0], [0.8, 0], [1, 1]])), // prettier-ignore
-    ...run(".zj-moonpath", glow([[0, 0], [0.32, 0], [0.5, 1], [0.7, 1], [0.86, 0], [1, 0]])), // prettier-ignore
-  ];
-}
-
-/* Dengiz shovqini yoki yo‘l guvillashi: fayl kerak emas, brauzer o‘zi hosil qiladi */
-function ambience(ride: Ride) {
-  const ctx = new AudioContext();
-  const buffer = ctx.createBuffer(1, ctx.sampleRate * 4, ctx.sampleRate);
-  const data = buffer.getChannelData(0);
-  for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
-  const master = ctx.createGain();
-  master.gain.setValueAtTime(0, ctx.currentTime);
-  master.gain.linearRampToValueAtTime(1, ctx.currentTime + 2);
-  master.connect(ctx.destination);
-
-  const layer = (cut: number, volume: number, swing: number, rate: number) => {
-    const noiseNode = ctx.createBufferSource();
-    noiseNode.buffer = buffer;
-    noiseNode.loop = true;
-    const filter = ctx.createBiquadFilter();
-    filter.type = "lowpass";
-    filter.frequency.value = cut;
-    const gain = ctx.createGain();
-    gain.gain.value = volume;
-    const lfo = ctx.createOscillator();
-    const depth = ctx.createGain();
-    lfo.frequency.value = rate;
-    depth.gain.value = swing;
-    lfo.connect(depth).connect(gain.gain);
-    noiseNode.connect(filter).connect(gain).connect(master);
-    noiseNode.start(0, Math.random() * 3);
-    lfo.start();
-  };
-  if (ride === "ship") {
-    layer(520, 0.05, 0.035, 0.12);
-    layer(1500, 0.012, 0.011, 0.19);
-  } else {
-    layer(150, 0.16, 0.03, 0.3);
-    layer(700, 0.012, 0.008, 0.45);
-  }
-  ctx.resume().catch(() => {});
-  return () => {
-    master.gain.cancelScheduledValues(ctx.currentTime);
-    master.gain.setTargetAtTime(0, ctx.currentTime, 0.15);
-    window.setTimeout(() => ctx.close().catch(() => {}), 700);
-  };
-}
-
-type JourneyProps = {
-  ride: Ride;
-  from: { x: number; y: number };
-  media: Box<HTMLMediaElement>;
-  track: (typeof TRACKS)[number];
-  playing: boolean;
-  onToggle: () => void;
-  onStep: (step: number) => void;
-  onSwitch: (x: number, y: number) => void;
-  onClose: () => void;
-};
-
-function Journey({ ride, from, media, track, playing, onToggle, onStep, onSwitch, onClose }: JourneyProps) {
-  const stage = useRef<HTMLDivElement>(null);
-  const [sound, setSound] = useState(true);
-  const [idle, setIdle] = useState(false);
-  const quiet = useRef(0);
-
-  // Sahna bosilgan joydan yaqinlashib ochiladi (faqat GPU ishlaydi)
-  useLayoutEffect(() => {
-    const el = stage.current;
-    if (!el || calm()) return;
-    el.style.transformOrigin = `${from.x}px ${from.y}px`;
-    const run = el.animate(
-      [
-        { opacity: 0, transform: "scale(1.22)" },
-        { opacity: 1, transform: "none" },
-      ],
-      { duration: 700, easing: "cubic-bezier(0.22, 1, 0.36, 1)" },
-    );
-    return () => run.cancel();
-  }, [from]);
-
-  // Musiqa boshlansa transport ohista tezlashadi, to‘xtasa ohista to‘xtaydi
-  useEffect(() => {
-    const moves = (stage.current?.getAnimations({ subtree: true }) ?? []).filter(
-      (a) => a instanceof CSSAnimation && a.animationName.startsWith("zj-go"),
-    );
-    const start = moves[0]?.playbackRate ?? 1;
-    const goal = playing ? 1 : 0;
-    const t0 = performance.now();
-    let frame = 0;
-    const step = (now: number) => {
-      const t = Math.min(1, (now - t0) / 1300);
-      const rate = start + (goal - start) * t * (2 - t);
-      moves.forEach((a) => {
-        a.playbackRate = rate;
-      });
-      if (t < 1) frame = requestAnimationFrame(step);
-    };
-    if (start !== goal) frame = requestAnimationFrame(step);
-    return () => cancelAnimationFrame(frame);
-  }, [playing]);
-
-  useEffect(() => {
-    if (!playing || !sound || !("AudioContext" in window)) return;
-    return ambience(ride);
-  }, [playing, sound, ride]);
-
-  // Tugmalar bir ozdan keyin yashirinadi, ekranga tegilsa qaytadi
-  const wake = () => {
-    setIdle(false);
-    window.clearTimeout(quiet.current);
-    quiet.current = window.setTimeout(() => setIdle(true), 6000);
-  };
-  useEffect(() => {
-    wake();
-    return () => window.clearTimeout(quiet.current);
-  }, []);
-
-  const sea = ride === "ship";
-  return (
-    <div
-      ref={stage}
-      className="zj"
-      data-ride={ride}
-      data-idle={idle && playing}
-      onPointerDown={wake}
-      onKeyDown={wake}
-      onFocus={wake}
-      style={cssVars({ "--track": track.color })}
-    >
-      <div className="zj-world" aria-hidden="true">
-        <span className="zj-sky zj-night" />
-        <svg className="zj-stars" viewBox="0 0 400 300" preserveAspectRatio="xMidYMin slice">
-          {STARS.map(([x, y, r], i) => (
-            <circle key={i} cx={x} cy={y} r={r} fill="#fff" opacity={0.35 + (i % 5) * 0.15} />
-          ))}
-        </svg>
-        <span className="zj-sky zj-dusk" />
-        <span className="zj-sky zj-dawn" />
-        <span className="zj-moon" />
-        <span className="zj-sun" />
-        <Move s={FAR_STRIP} name="zj-far" go={150} />
-        {sea ? (
-          <>
-            <Move s={ISLES} name="zj-isles" go={85} />
-            <span className="zj-sea">
-              <span className="zj-path zj-sunpath" />
-              <span className="zj-path zj-moonpath" />
-            </span>
-            <Move s={WAVES[0]} name="zj-wave zj-w0" go={30} />
-            <Move s={WAVES[1]} name="zj-wave zj-w1" go={19} />
-            <span className="zj-tint" />
-            <span className="zj-gulls">
-              <Gull />
-              <Gull />
-              <Gull />
-            </span>
-            <span className="zj-dolphin">
-              <svg viewBox="0 0 90 50">
-                <path fill="#2f7488" d="M4 34Q22 4 54 12Q74 16 86 30Q74 28 66 30Q42 34 20 34L8 46Q8 40 4 34Z" />
-                <path fill="#2f7488" d="M40 12Q38 2 28 0Q32 8 30 15Z" />
-                <path fill="#cfe6ec" d="M70 28Q46 30 28 32Q52 24 70 28Z" />
-              </svg>
-            </span>
-            <span className="zj-boat">
-              <span className="zj-smoke">
-                <i />
-                <i />
-                <i />
-              </span>
-              <Ship />
-            </span>
-            <Move s={WAVES[2]} name="zj-wave zj-w2" go={11} />
-            <Move s={WAVES[3]} name="zj-wave zj-w3" go={8} />
-            <Move s={WAVES[4]} name="zj-wave zj-w4" go={6} />
-          </>
-        ) : (
-          <>
-            <Move s={CITY} name="zj-city" go={64} />
-            <span className="zj-tint" />
-            <span className="zj-road" />
-            <Move s={ROADSIDE} name="zj-side" go={7.5} />
-            <Move s={LANE} name="zj-lane" go={0.62} />
-            <span className="zj-car">
-              <span className="zj-beam" />
-              <Car />
-              <span className="zj-spray">
-                <i />
-                <i />
-                <i />
-              </span>
-            </span>
-            <Move s={BANK} name="zj-bank" go={5} />
-          </>
-        )}
-        <span className="zj-shade" />
-      </div>
-      <FarSnow />
-
-      <div className="zj-top">
-        <button type="button" className="zj-round" onClick={onClose} aria-label="Sayohatdan chiqish">
-          <X size={24} />
-        </button>
-        <button
-          type="button"
-          className="zj-round"
-          onClick={() => setSound((on) => !on)}
-          aria-pressed={sound}
-          aria-label={sea ? "Dengiz shovqini" : "Yo‘l shovqini"}
-        >
-          {sound ? <Volume2 size={22} /> : <VolumeX size={22} />}
-        </button>
-        <button type="button" className="zj-change" onClick={(e) => onSwitch(e.clientX, e.clientY)}>
-          {sea ? <CarFront size={20} /> : <ShipIcon size={20} />}
-          {sea ? "Mashinaga o‘tish" : "Kemaga o‘tish"}
-        </button>
-      </div>
-
-      <div className="zj-panel">
-        <div className="zj-song" key={track.title}>
-          <h2>{track.title}</h2>
-          <p>{track.artist}</p>
+                onClick={() => goTo(n)}
+                aria-label={`${n + 1}-video`}
+                aria-current={n === index || undefined}
+              />
+            ))}
+          </div>
         </div>
-        <Seek
-          key={track.src}
-          media={media}
-          src={track.src}
-          label="Qo‘shiq vaqti"
-          extra={(timing) => (stage.current ? skyMotions(stage.current, timing) : [])}
-        />
-        <div className="zj-keys">
-          <button type="button" onClick={() => onStep(-1)} aria-label="Oldingi qo‘shiq" className="zh-icon">
-            <SkipBack size={28} fill="currentColor" />
-          </button>
-          <button
-            type="button"
-            onClick={onToggle}
-            data-on={playing}
-            aria-label={playing ? "Musiqani to‘xtatish" : "Musiqani ijro etish"}
-            className="zh-play"
-          >
-            <Pause size={30} fill="currentColor" />
-            <Play size={30} fill="currentColor" />
-          </button>
-          <button type="button" onClick={() => onStep(1)} aria-label="Keyingi qo‘shiq" className="zh-icon">
-            <SkipForward size={28} fill="currentColor" />
-          </button>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-type ChoiceProps = { onPick: (ride: Ride, x: number, y: number) => void; onPlain: () => void; onClose: () => void };
-
-function Choice({ onPick, onPlain, onClose }: ChoiceProps) {
-  return (
-    <div className="zj-ask">
-      <button type="button" className="zj-round" onClick={onClose} aria-label="Yopish">
-        <X size={24} />
-      </button>
-      <h2 id="zj-title">Nimada ketamiz?</h2>
-      <div className="zj-options">
-        <button type="button" data-ride="ship" onClick={(e) => onPick("ship", e.clientX, e.clientY)}>
-          <span className="zj-mini" aria-hidden="true">
-            <span className="zj-boat">
-              <Ship />
-            </span>
-            <Move s={WAVES[2]} name="zj-wave" go={12} />
-          </span>
-          <b>Kema</b>
-          <span>Dengiz, orollar va to‘lqinlar</span>
-        </button>
-        <button type="button" data-ride="car" onClick={(e) => onPick("car", e.clientX, e.clientY)}>
-          <span className="zj-mini" aria-hidden="true">
-            <Move s={CITY} name="zj-city" go={70} />
-            <span className="zj-road" />
-            <span className="zj-car">
-              <Car />
-            </span>
-          </span>
-          <b>Mashina</b>
-          <span>Yo‘l, tog‘lar va tungi shahar</span>
-        </button>
-      </div>
-      <button type="button" className="zj-plain" onClick={onPlain}>
-        Shunchaki tinglash
-      </button>
+      </section>
     </div>
   );
 }
@@ -2755,7 +1920,7 @@ function Yard() {
         <path d={YARD_PINES} fill="#103d49" />
         <path fill="url(#zh-g-yard)" d="M0 104Q170 78 360 96T720 86T1090 98T1440 84V401H0Z" />
       </svg>
-      <span className="zh-glow" />
+      <span className="zh-hearth" />
       <Fir />
     </div>
   );
@@ -3080,8 +2245,9 @@ html:has(.zh-lightbox[open]) { overflow: hidden; }
 .zh-play[data-on="true"] svg:first-child { opacity: 1; transform: none; }
 
 /* ---------- Video ---------- */
+.zh-hold { min-width: 0; }
 .zh-video {
-  --tall: min(62svh, 560px);
+  --tall: min(64svh, 600px);
   container-type: inline-size;
   min-width: 0;
 }
@@ -3229,156 +2395,63 @@ html:has(.zh-lightbox[open]) { overflow: hidden; }
 .zh .zh-seek input { inset: 0 auto 0 -12px; width: calc(100% + 24px); }
 .zh .zh-seek input::-webkit-slider-thumb { -webkit-appearance: none; width: 24px; height: 40px; }
 .zh .zh-seek input::-moz-range-thumb { width: 24px; height: 40px; border: 0; }
-.zh :is(.zh-seek-bar, .zh-view):has(input:focus-visible) { outline: 3px solid var(--snow); outline-offset: 3px; border-radius: 10px; }
+.zh .zh-seek-bar:has(input:focus-visible) { outline: 3px solid var(--snow); outline-offset: 3px; border-radius: 10px; }
 
-/* ---------- Musiqa ---------- */
-.zh-music { padding-inline: 16px; min-width: 0; }
-.zh-card {
-  position: relative;
-  max-width: 560px;
-  margin-inline: auto;
-  border-radius: 32px;
-  background: linear-gradient(170deg, #1b5260, #103743 60%);
-  box-shadow: inset 0 0 0 1px var(--line);
-  transform: translateY(80px);
-  transition: transform 1s var(--ease);
-}
-[data-seen="true"] .zh-card { transform: none; }
-.zh-view {
-  position: relative;
-  overflow: hidden;
-  aspect-ratio: 400 / 280;
-  border-radius: 32px 32px 0 0;
-  isolation: isolate;
-}
-.zh-view > svg { position: absolute; inset: 0; width: 100%; height: 100%; }
-.zh-dusk { position: absolute; inset: 0; opacity: 0; transition: opacity 0.9s; }
-.zh-dusk[data-on="true"] { opacity: 1; }
-.zh-sun {
-  position: absolute;
-  left: 12%;
-  top: 12%;
-  width: 17%;
-  aspect-ratio: 1;
-  border-radius: 50%;
-  background: #fff6ea;
-}
-.zh-sun::before {
-  content: "";
-  position: absolute;
-  inset: -110%;
-  border-radius: 50%;
-  background: radial-gradient(closest-side, rgb(255 244 226 / 0.55), transparent);
-  opacity: 0.5;
-  transform: scale(0.7);
-  transition: opacity 1.2s, transform 1.6s var(--ease);
-}
-[data-playing="true"] .zh-sun::before { opacity: 1; transform: none; }
-.zh-lamp, .zh-cabin-light { fill: #48707a; transition: fill 0.5s; }
-.zh-cabin-light { fill: #93b6bd; }
-[data-playing="true"] :is(.zh-lamp, .zh-cabin-light) { fill: #ffe08a; }
-.zh-wire, .zh-wire > span { position: absolute; inset: 0; overflow: hidden; will-change: transform; }
-.zh-wire { transform: translateX(-100%); }
-.zh-wire svg { width: 100%; height: 100%; }
-.zh-wire path { fill: none; stroke: var(--red); stroke-width: 3; stroke-linecap: round; }
-.zh-cabin { position: absolute; inset: 0; pointer-events: none; transform: translate(9%, 70.7%); will-change: transform; }
-.zh-cabin svg {
-  position: absolute;
-  left: -6%;
-  top: -1.2%;
-  width: 12%;
-  transform-origin: 50% 0;
-}
-[data-playing="true"] .zh-cabin svg { animation: zh-swing 2.6s ease-in-out infinite alternate; }
-@keyframes zh-swing {
-  from { transform: rotate(-4.5deg); }
-  to { transform: rotate(4.5deg); }
-}
-.zh .zh-view input { inset: 12% auto 0 3%; width: 94%; height: 88%; }
-.zh .zh-view input::-webkit-slider-thumb { -webkit-appearance: none; width: 48px; height: 100px; }
-.zh .zh-view input::-moz-range-thumb { width: 48px; height: 100px; border: 0; }
-.zh-clock {
-  position: absolute;
-  z-index: 2;
-  bottom: 10px;
-  left: 50%;
-  color: var(--snow);
-  font-size: 0.94rem;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-}
-.zh-clock { left: 66%; }
-.zh-clock-end { left: auto; right: 20px; opacity: 0.75; font-weight: 400; }
 
-.zh-deck { display: flex; align-items: center; gap: 4px; padding: 20px 14px 16px 24px; }
-.zh-now { flex: 1; min-width: 0; margin-right: 6px; animation: zh-swap 0.6s var(--ease); }
-@keyframes zh-swap { from { opacity: 0; transform: translateX(30px); } }
-.zh h2 { white-space: nowrap; font-size: clamp(1.15rem, 5.6vw, 1.6rem); font-weight: 700; line-height: 1.2; letter-spacing: -0.035em; }
-.zh-now p {
-  overflow: hidden;
-  margin-top: 2px;
-  color: var(--mist);
-  font-size: 0.94rem;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.zh .zh-queue { padding: 0 14px 10px; }
-.zh-queue li { border-top: 1px solid var(--line); }
-.zh .zh-queue button {
+/* ---------- Katta ekran ---------- */
+html:has(.zh-video[data-big="true"]) { overflow: hidden; }
+.zh-video[data-big="true"] {
+  --tall: calc(100svh - 168px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  position: fixed;
+  z-index: 40;
+  inset: 0;
   display: flex;
-  align-items: center;
-  gap: 12px;
+  flex-direction: column;
+  justify-content: center;
   width: 100%;
-  min-height: 56px;
-  padding-inline: 10px;
-  text-align: left;
-}
-.zh-queue-title { flex: none; font-weight: 600; }
-.zh-queue-artist {
-  min-width: 0;
-  margin-left: auto;
-  overflow: hidden;
-  color: var(--mist);
-  font-size: 0.875rem;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.zh-bars { display: flex; align-items: flex-end; gap: 3px; width: 18px; height: 18px; }
-.zh-bars i {
-  flex: 1;
   height: 100%;
-  border-radius: 2px;
-  background: var(--tone);
-  opacity: 0.45;
-  transform: scaleY(0.25);
-  transform-origin: 50% 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom);
+  border: 0;
+  overflow: hidden;
+  color: var(--snow);
+  background: radial-gradient(120% 70% at 50% 42%, #12404c, #07202a 62%, #04151c);
 }
-[aria-current] > .zh-bars i { opacity: 1; }
-[data-playing="true"] [aria-current] > .zh-bars i { animation: zh-bar 0.9s ease-in-out infinite alternate; }
-.zh .zh-bars i:nth-child(2) { animation-duration: 0.62s; animation-delay: -0.4s; }
-.zh .zh-bars i:nth-child(3) { animation-duration: 0.76s; animation-delay: -0.2s; }
-@keyframes zh-bar { to { transform: scaleY(1); } }
-
-.zh-bird {
+[data-big="true"] .zh-stage { will-change: transform; }
+[data-big="true"] .zh-reel { height: var(--tall); padding-top: 0; }
+[data-big="true"] .zh-slide { --wide: min(var(--tall) * var(--ratio), 94cqw); opacity: 0.25; }
+[data-big="true"] .zh-slide[data-active="true"] { opacity: 1; }
+[data-big="true"] .zh-slide .zh-cap, [data-big="true"] .zh-steps { display: none; }
+.zh .zh-video[data-big="true"] .zh-remote { flex: none; margin-top: 16px; padding-bottom: 12px; }
+.zh .zh-shut {
   position: absolute;
-  z-index: 3;
-  top: -47px;
-  right: 44px;
+  z-index: 6;
+  top: calc(14px + env(safe-area-inset-top));
+  right: 14px;
+  display: grid;
+  place-items: center;
   width: 50px;
-  pointer-events: none;
-  opacity: 0;
-  transform: translate(140px, -130px) rotate(-24deg);
-  transition: transform 1.1s 0.8s var(--ease), opacity 0.2s 0.8s;
+  height: 50px;
+  border-radius: 50%;
+  color: var(--ground);
+  background: var(--snow);
+  box-shadow: 0 10px 22px -8px rgb(0 8 14 / 0.9);
 }
-[data-seen="true"] .zh-bird { opacity: 1; transform: none; animation: zh-hop 7s 3s infinite; }
-@keyframes zh-hop {
-  0%, 84%, 100% { transform: none; }
-  87% { transform: translate(-5px, -11px) rotate(-6deg); }
-  90% { transform: translateX(-10px); }
-  94% { transform: translate(-5px, -9px) rotate(5deg); }
-  97% { transform: none; }
+@media (min-width: 600px) { .zh-video[data-big="true"] { --tall: calc(100svh - 204px); } }
+@media (orientation: landscape) and (max-height: 500px) {
+  .zh .zh-video[data-big="true"] { --tall: calc(100svh - 20px); flex-direction: row; align-items: center; padding-inline: env(safe-area-inset-left) max(16px, env(safe-area-inset-right)); }
+  [data-big="true"] .zh-stage { flex: 1; min-width: 0; container-type: inline-size; }
+  .zh .zh-video[data-big="true"] .zh-remote { width: 300px; margin: 60px 0 0; }
 }
-
+.zh-nur { position: absolute; left: 50%; top: 50%; width: 0; height: 0; pointer-events: none; }
+.zh-nur > * { position: absolute; width: var(--d); height: var(--d); left: calc(var(--d) / -2); top: calc(var(--d) / -2); border-radius: 50%; }
+.zh-halo { --d: max(150vw, 120svh); background: radial-gradient(closest-side, rgb(255 205 120 / 0.55), rgb(255 190 110 / 0.16) 52%, transparent); opacity: 0.4; will-change: transform, opacity; }
+.zh-girih { --d: max(128vw, 118svh); opacity: 0.3; will-change: opacity; }
+.zh .zh-girih svg { display: block; width: 100%; height: 100%; animation: zh-spin 160s linear infinite; }
+@keyframes zh-spin { to { transform: rotate(360deg); } }
+.zh-wave { --d: max(70vw, 76svh); border: 2px solid #ffdc9c; opacity: 0; will-change: transform, opacity; }
 
 /* ---------- Chana ---------- */
 .zh-sleigh {
@@ -3461,7 +2534,7 @@ html:has(.zh-lightbox[open]) { overflow: hidden; }
 
 .zh-yard-view { position: absolute; inset: auto 0 0; height: 500px; }
 .zh-yard-view > svg { position: absolute; inset: auto 0 0; width: 100%; height: 400px; }
-.zh-glow { position: absolute; left: 50%; bottom: 250px; width: 420px; height: 300px; transform: translateX(-50%); background: radial-gradient(closest-side, rgb(255 217 143 / 0.4), transparent); }
+.zh-hearth { position: absolute; left: 50%; bottom: 250px; width: 420px; height: 300px; transform: translateX(-50%); background: radial-gradient(closest-side, rgb(255 217 143 / 0.4), transparent); }
 .zh .zh-yard .zh-fir { right: auto; left: 50%; bottom: 268px; height: 300px; margin-left: -94px; animation: none; }
 
 /* Sovg‘a qutisi: bosilganda qopqog‘i ko‘tariladi */
@@ -3765,7 +2838,7 @@ html:has(.zh-lightbox[open]) { overflow: hidden; }
   to { opacity: 0; }
 }
 
-.zh-remote, .zh-card, .zh-tile {
+.zh-remote {
   background: linear-gradient(168deg, #22616f, #13404d 46%, #0d3340);
   box-shadow: inset 0 0 0 1px rgb(214 238 243 / 0.12), inset 0 1px 0 rgb(255 255 255 / 0.28), 0 28px 50px -26px rgb(0 8 14 / 0.9);
 }
@@ -3819,363 +2892,11 @@ html:has(.zh-lightbox[open]) { overflow: hidden; }
 }
 .zh-steps [aria-current]::before { opacity: 1; transform: none; }
 
-.zh-ridge { position: absolute; inset: -6% -10% 0 -2%; will-change: transform; }
-.zh-ridge svg { width: 100%; height: 100%; }
-.zh-tree { position: absolute; transform-origin: 50% 92%; }
-.zh-tree svg { display: block; width: 100%; height: 100%; }
-[data-playing="true"] .zh-tree { animation: zh-dance var(--beat) ease-in-out infinite alternate; }
-@keyframes zh-dance {
-  from { transform: skewX(-4deg) scale(1.08, 0.84); }
-  to { transform: skewX(4deg) scale(0.94, 1.2); }
-}
-.zh .zh-view::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  background: linear-gradient(transparent 62%, rgb(9 42 54 / 0.72));
-  box-shadow: inset 0 1.5px 0 rgb(255 255 255 / 0.4);
-  pointer-events: none;
-}
-.zh .zh-clock { left: auto; right: 66px; bottom: 6px; font-size: clamp(1.7rem, 8.5vw, 2.4rem); font-weight: 700; line-height: 1.2; letter-spacing: -0.04em; }
-.zh .zh-clock-end { right: 20px; bottom: 13px; font-size: 0.94rem; font-weight: 500; letter-spacing: 0; }
-.zh .zh-queue button { border-radius: 16px; transition: background-color 0.25s, transform 0.45s var(--spring); }
-.zh .zh-queue button:active { transform: scale(0.98); }
-.zh .zh-queue li { border: 0; }
-.zh .zh-queue [aria-current] { background: rgb(214 238 243 / 0.1); }
-.zh-queue [aria-current] .zh-queue-title { color: var(--tone); }
-
-/* Kichik pleyer */
-.zh-mini {
-  position: fixed;
-  z-index: 6;
-  top: calc(10px + env(safe-area-inset-top));
-  left: max(12px, 50% - 210px);
-  right: max(12px, 50% - 210px);
-  display: flex;
-  align-items: center;
-  height: 62px;
-  padding: 0 6px 0 8px;
-  border-radius: 31px;
-  background: linear-gradient(168deg, #24636f, #0f3947);
-  box-shadow: inset 0 0 0 1px rgb(214 238 243 / 0.16), inset 0 1px 0 rgb(255 255 255 / 0.3), 0 16px 34px -10px rgb(0 8 14 / 0.85);
-  visibility: hidden;
-  transform: translateY(-110px) scale(0.86);
-  transition: transform 0.6s var(--spring), visibility 0s 0.6s;
-}
-.zh-mini[data-on="true"] { visibility: visible; transform: none; transition-delay: 0s; }
-.zh .zh-mini-info { display: flex; flex: 1; align-items: center; gap: 11px; min-width: 0; height: 100%; text-align: left; }
-.zh-mini-art { display: grid; flex: none; place-items: center; width: 46px; height: 46px; border-radius: 50%; }
-.zh-mini-text { display: grid; min-width: 0; line-height: 1.3; }
-.zh-mini-text b { font-weight: 600; }
-.zh-mini-text > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.zh-mini-text span { color: var(--mist); font-size: 0.8rem; }
-.zh .zh-mini .zh-play { width: 44px; height: 44px; }
-.zh .zh-mini .zh-icon { width: 40px; height: 44px; }
-.zh .zh-mini .zh-bars { width: 16px; height: 16px; }
-[data-playing="true"] .zh-mini .zh-bars i { animation: zh-bar 0.9s ease-in-out infinite alternate; }
-/* Ko‘rinmay turgan pleyer animatsiyasi ishlamaydi */
-.zh .zh-mini[data-on="false"] :is(i, svg), .zh .zh-mini[data-on="false"] .zh-play::before { animation: none; transition: none; }
-
 /* ---------- Tugma va kartalar ---------- */
 .zh .zh-write, .zh .zh-call {
   box-shadow: inset 0 1.5px 0 rgb(255 255 255 / 0.55), inset 0 -10px 18px -10px rgb(150 40 20 / 0.35), 0 16px 30px -14px rgb(0 8 14 / 0.9);
 }
 .zh .zh-call { background: linear-gradient(#ffe3ca, var(--peach) 60%); }
-/* ---------- Sayohat ---------- */
-/* Sayohat paytida orqadagi sahifa dam oladi: butun kuch sahnaga */
-.zh[data-away="ride"] :is(.zh-hero, .zh-video, .zh-yard, .zh-card, .zh-sky-snow, .zh-ground), .zh[data-away="ride"] :is(.zh-hero, .zh-video, .zh-yard, .zh-card) *, .zh[data-away="ride"] > .zh-snow { visibility: hidden; }
-.zh[data-away="ride"] .zh-hero *, .zh[data-away="ride"] .zh-hero *::before, .zh[data-away="ride"] .zh-hero *::after, .zh[data-away="ride"] > .zh-snow span { animation-play-state: paused; }
-.zh[data-away="ride"] .zh-video *, .zh[data-away="ride"] .zh-video *::before, .zh[data-away="ride"] .zh-video *::after, .zh[data-away="ride"] .zh-card *, .zh[data-away="ride"] .zh-card *::before, .zh[data-away="ride"] .zh-card *::after, .zh[data-away="ride"] .zh-mini *, .zh[data-away="ride"] .zh-mini *::before, .zh[data-away="ride"] .zh-mini *::after { animation: none !important; transition: none !important; }
-.zh-trip {
-  position: fixed;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  max-width: none;
-  max-height: none;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  overflow: hidden;
-  color: var(--snow);
-  background: rgb(4 20 28 / 0.94);
-}
-.zh-trip::backdrop { background: none; }
-.zh .zj-round {
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: 48px;
-  height: 48px;
-  border-radius: 50%;
-  background: rgb(6 32 43 / 0.62);
-  box-shadow: inset 0 0 0 1px rgb(214 238 243 / 0.2);
-}
-
-/* Savol */
-.zj-ask {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 22px;
-  width: min(820px, 100%);
-  height: 100%;
-  margin-inline: auto;
-  padding: max(20px, env(safe-area-inset-top)) var(--edge) max(20px, env(safe-area-inset-bottom));
-}
-.zh .zj-ask > .zj-round { position: absolute; top: max(14px, env(safe-area-inset-top)); right: 16px; }
-.zh .zj-ask h2 { font-size: clamp(1.9rem, 8.6vw, 3.4rem); font-weight: 800; letter-spacing: -0.05em; animation: zj-up 0.6s var(--ease) both; }
-@keyframes zj-up { from { opacity: 0; transform: translateY(46px); } }
-.zj-options { display: grid; gap: 16px; width: 100%; }
-.zh .zj-options button {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  padding-bottom: 16px;
-  overflow: hidden;
-  border-radius: 30px;
-  text-align: center;
-  background: linear-gradient(168deg, #22616f, #0d3340);
-  box-shadow: inset 0 0 0 1px rgb(214 238 243 / 0.16), inset 0 1px 0 rgb(255 255 255 / 0.3), 0 28px 50px -26px rgb(0 8 14 / 0.9);
-  transition: transform 0.45s var(--spring);
-  animation: zj-up 0.75s 0.08s var(--ease) both;
-}
-.zh .zj-options button + button { animation-delay: 0.17s; }
-.zh .zj-options button:active { transform: scale(0.96); transition-duration: 0.08s; }
-.zj-options b { margin-top: 12px; font-size: 1.5rem; font-weight: 700; line-height: 1.25; letter-spacing: -0.035em; }
-.zj-options button > span:last-child { color: var(--mist); font-size: 0.94rem; }
-.zj-mini {
-  --base: 20%;
-  --unit: min(48vw, 24svh, 250px);
-  position: relative;
-  display: block;
-  height: min(25svh, 230px);
-  overflow: hidden;
-  background: linear-gradient(#123f5a, #a86f78 58%, #ffbf8e);
-}
-.zj-options [data-ride="car"] .zj-mini { background: linear-gradient(#082338, #1c5876 60%, #77b3c4); }
-.zh .zj-plain { height: 48px; padding: 0 22px; color: var(--mist); font-weight: 500; text-decoration: underline; text-underline-offset: 5px; animation: zj-up 0.7s 0.28s var(--ease) both; }
-@media (min-width: 640px) { .zj-options { grid-template-columns: 1fr 1fr; } .zj-mini { --unit: min(32vw, 34svh, 300px); height: min(34svh, 260px); } }
-
-/* Sahna */
-.zj {
-  --base: 38svh;
-  --unit: min(84vw, 44svh, 560px);
-  position: absolute;
-  inset: 0;
-  overflow: hidden;
-  background: #06202b;
-}
-.zj-world, .zj-sky, .zj-stars, .zj-tint, .zj-shade { position: absolute; inset: 0; }
-.zj-world { overflow: hidden; }
-.zj-stars { width: 100%; height: 70%; }
-.zj-sky { will-change: opacity; }
-.zj-night { background: linear-gradient(#030d1a, #0a2b48 40%, #1f6079 64%); }
-.zj-dusk { background: linear-gradient(#123a5a, #7c5d7c 30%, #f0906c 52%, #ffd092 64%); }
-.zj-dawn { background: linear-gradient(#2d7396, #8fc4cf 34%, #ffd9b0 56%, #ffbd92 66%); opacity: 0; }
-.zj-sun, .zj-moon { position: absolute; width: min(24vw, 17svh); aspect-ratio: 1; border-radius: 50%; will-change: transform; }
-.zj-sun { left: 60%; top: 27%; background: #fff2d4; }
-.zj-moon { left: 14%; top: 13%; background: radial-gradient(circle at 36% 40%, #d8e6ea 0 9%, transparent 10%), radial-gradient(circle at 62% 64%, #d8e6ea 0 13%, transparent 14%), #f6fbfc; transform: translateY(60svh); }
-.zj-sun::before, .zj-moon::before {
-  content: "";
-  position: absolute;
-  inset: -120%;
-  border-radius: 50%;
-  background: radial-gradient(closest-side, rgb(255 226 170 / 0.6), rgb(255 210 150 / 0.16) 55%, transparent);
-}
-.zj-moon::before { background: radial-gradient(closest-side, rgb(205 235 246 / 0.4), transparent); }
-
-/* Lentalar */
-.zj-strip { position: absolute; left: 0; right: 0; height: var(--h); overflow: hidden; }
-.zj-strip > span {
-  --tile: calc(var(--h) * var(--ratio));
-  position: absolute;
-  top: 0;
-  left: 0;
-  width: calc(100% + var(--tile));
-  height: 100%;
-  background-repeat: repeat-x;
-  background-size: var(--tile) 100%;
-  animation: zj-go var(--go) linear infinite;
-  will-change: transform;
-}
-@keyframes zj-go { to { transform: translate3d(calc(var(--tile) * -1), 0, 0); } }
-.zj-far { --h: 27svh; bottom: calc(var(--base) + 4svh); }
-.zj-tint { background: linear-gradient(transparent 30%, rgb(3 16 32 / 0.62) 55%); opacity: 0; will-change: opacity; }
-.zj-shade { background: linear-gradient(rgb(3 16 26 / 0.45), transparent 16%, transparent 62%, rgb(5 24 32 / 0.9) 84%); }
-
-/* Dengiz */
-.zj[data-ride="ship"] .zj-far { bottom: calc(var(--base) + 8svh); opacity: 1; --h: 19svh; }
-.zj-isles { --h: 13svh; bottom: calc(var(--base) + 8svh); }
-.zj-sea { position: absolute; inset: auto 0 0; height: calc(var(--base) + 8.4svh); background: linear-gradient(#6fb0bd, #3d8598 14%, #0a2f3e 60%); }
-.zj-path {
-  position: absolute;
-  top: 0;
-  left: calc(60% + min(12vw, 8.5svh));
-  width: min(46vw, 34svh);
-  height: 18svh;
-  transform: translateX(-50%);
-  background: repeating-linear-gradient(rgb(255 226 170 / 0.95) 0 3px, transparent 3px 9px);
-  -webkit-mask-image: radial-gradient(50% 100% at 50% 0, #000 20%, transparent);
-  mask-image: radial-gradient(50% 100% at 50% 0, #000 20%, transparent);
-}
-.zj-moonpath { left: calc(14% + min(12vw, 8.5svh)); opacity: 0; background: repeating-linear-gradient(rgb(214 240 248 / 0.8) 0 2px, transparent 2px 9px); }
-.zj-wave { --h: 14svh; }
-@keyframes zj-swell { from { transform: translateY(-0.45svh); } to { transform: translateY(0.75svh); } }
-.zj-w0 { bottom: calc(var(--base) - 8svh); opacity: 0.85; }
-.zj-w1 { bottom: calc(var(--base) - 11svh); }
-.zj-w2 { --h: 17svh; bottom: calc(var(--base) - 14svh); animation: zj-swell 4.6s ease-in-out infinite alternate; }
-.zj-w3 { --h: 20svh; bottom: calc(var(--base) - 23svh); }
-.zj-w4 { --h: 26svh; bottom: calc(var(--base) - 36svh); }
-.zj-boat {
-  position: absolute;
-  left: calc(50% - var(--unit) / 2);
-  bottom: calc(var(--base) - 1.500svh);
-  width: var(--unit);
-  transform-origin: 50% 82%;
-  animation: zj-bob 5.4s ease-in-out infinite alternate;
-  will-change: transform;
-}
-.zj-boat svg, .zj-car .zj-body { position: relative; display: block; width: 100%; }
-@keyframes zj-bob {
-  from { transform: translateY(-1.100svh) rotate(-2.4deg); }
-  to { transform: translateY(0.9svh) rotate(2.2deg); }
-}
-.zj-mini .zj-boat { bottom: 12%; }
-.zj-mini .zj-wave { --h: 70px; bottom: -14px; }
-.zj-smoke { position: absolute; left: 33%; top: 18%; }
-.zj-smoke i {
-  position: absolute;
-  width: calc(var(--unit) * 0.12);
-  aspect-ratio: 1;
-  border-radius: 50%;
-  background: rgb(240 248 250 / 0.55);
-  opacity: 0;
-  animation: zj-go-smoke 4.2s linear infinite;
-}
-.zj-smoke i:nth-child(2) { animation-delay: -1.4s; }
-.zj-smoke i:nth-child(3) { animation-delay: -2.8s; }
-@keyframes zj-go-smoke {
-  0% { opacity: 0; transform: translate(-50%, -30%) scale(0.35); }
-  18% { opacity: 0.8; }
-  100% { opacity: 0; transform: translate(-280%, -210%) scale(1.7); }
-}
-.zj-gulls { position: absolute; left: 22%; top: 25%; animation: zj-glide 19s ease-in-out infinite alternate; }
-@keyframes zj-glide { from { transform: translate(-16vw, 3svh); } to { transform: translate(34vw, -5svh); } }
-.zj-gull { position: absolute; width: 34px; animation: zj-flap 0.62s ease-in-out infinite alternate; }
-.zj-gull:nth-child(2) { left: 46px; top: 26px; width: 25px; animation-duration: 0.54s; }
-.zj-gull:nth-child(3) { left: -34px; top: 36px; width: 21px; animation-duration: 0.7s; }
-.zj-gull svg { display: block; width: 100%; }
-@keyframes zj-flap { from { transform: scaleY(1); } to { transform: scaleY(0.35) translateY(5px); } }
-.zj-dolphin { position: absolute; right: 9%; bottom: calc(var(--base) - 1svh); width: min(19vw, 96px); opacity: 0; animation: zj-leap 13s 4s linear infinite; }
-.zj-dolphin svg { display: block; width: 100%; }
-@keyframes zj-leap {
-  0% { opacity: 1; transform: translate(-90%, 60%) rotate(-48deg); }
-  3% { transform: translate(-60%, -50%) rotate(-28deg); }
-  6% { transform: translate(-15%, -100%) rotate(0deg); }
-  9% { transform: translate(32%, -46%) rotate(32deg); }
-  12% { opacity: 1; transform: translate(62%, 70%) rotate(54deg); }
-  12.100%, 100% { opacity: 0; transform: translate(62%, 70%) rotate(54deg); }
-}
-
-/* Yo‘l */
-.zj-city { --h: 25svh; bottom: calc(var(--base) + 3.500svh); }
-.zj-side { --h: 19svh; bottom: calc(var(--base) + 3svh); }
-.zj-road { position: absolute; inset: auto 0 0; height: calc(var(--base) + 4.200svh); background: linear-gradient(#e4f1f4 0 0.9svh, #49626c 0.9svh, #2a3f49 13svh, #1d3039); }
-.zj-lane { --h: 1svh; bottom: calc(var(--base) - 6.500svh); opacity: 0.85; }
-.zj-car { position: absolute; left: calc(47% - var(--unit) / 2); bottom: calc(var(--base) - 4svh); width: var(--unit); }
-.zj-car .zj-body { animation: zj-go-shake 0.44s ease-in-out infinite alternate; }
-@keyframes zj-go-shake { from { transform: translateY(0); } to { transform: translateY(1.1%); } }
-.zj-wheel { position: absolute; left: 16.200%; bottom: 0.5%; width: 17.200%; animation: zj-go-wheel 0.55s linear infinite; will-change: transform; }
-.zj-wheel + .zj-wheel { left: 67.700%; }
-.zj-wheel svg { display: block; width: 100%; }
-@keyframes zj-go-wheel { to { transform: rotate(360deg); } }
-.zj-car::before { content: ""; position: absolute; inset: auto 2% -3%; height: 9%; border-radius: 50%; background: radial-gradient(closest-side, rgb(0 10 16 / 0.65), transparent); }
-.zj-beam {
-  position: absolute;
-  left: 94%;
-  top: 44%;
-  width: 78%;
-  height: 58%;
-  clip-path: polygon(0 28%, 100% 0, 100% 100%, 0 46%);
-  background: linear-gradient(90deg, rgb(255 244 200 / 0.72), rgb(255 244 200 / 0));
-}
-.zj-spray i { position: absolute; left: 8%; bottom: 2%; width: 7%; aspect-ratio: 1; border-radius: 50%; background: rgb(244 251 251 / 0.75); opacity: 0; animation: zj-go-spray 0.8s linear infinite; }
-.zj-spray i:nth-child(2) { animation-delay: -0.27s; }
-.zj-spray i:nth-child(3) { animation-delay: -0.54s; }
-@keyframes zj-go-spray {
-  0% { opacity: 0.8; transform: scale(0.3); }
-  100% { opacity: 0; transform: translate(-330%, -90%) scale(1.5); }
-}
-.zj-bank { --h: 40svh; bottom: calc(var(--base) - 39svh); }
-.zj-mini .zj-city { --h: 130px; bottom: 24%; }
-.zj-mini .zj-road { height: 27%; background: linear-gradient(#e4f1f4 0 5px, #49626c 5px, #2a3f49); }
-.zj-mini .zj-car { left: calc(50% - var(--unit) / 2); bottom: 9%; }
-
-/* Boshqaruv */
-.zj-top, .zj-panel { position: absolute; z-index: 2; left: 0; right: 0; transition: opacity 0.7s, transform 0.7s var(--ease); }
-.zj-top { top: max(14px, env(safe-area-inset-top)); display: flex; gap: 10px; padding-inline: max(16px, env(safe-area-inset-left)); }
-.zh .zj-change {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  height: 48px;
-  margin-left: auto;
-  padding: 0 20px 0 16px;
-  border-radius: 24px;
-  color: var(--ground);
-  background: linear-gradient(#ffe3ca, var(--peach) 60%);
-  font-weight: 600;
-  white-space: nowrap;
-}
-.zj-panel { bottom: 0; width: min(100%, 560px); margin-inline: auto; padding: 0 24px max(24px, env(safe-area-inset-bottom)); }
-.zj[data-idle="true"] :is(.zj-top, .zj-panel) { opacity: 0; pointer-events: none; }
-.zj[data-idle="true"] .zj-panel { transform: translateY(26px); }
-.zj-song { animation: zh-swap 0.6s var(--ease); }
-.zh .zj-song h2 { font-size: clamp(1.8rem, 8vw, 2.6rem); font-weight: 800; }
-.zj-song p { color: #d3e6e8; font-size: 1.06rem; }
-.zj-panel .zh-seek { margin-top: 8px; color: var(--snow); }
-.zj-keys { display: flex; align-items: center; justify-content: center; gap: 30px; margin-top: 4px; }
-.zh .zj-keys .zh-play { width: 76px; height: 76px; }
-.zh .zj-keys .zh-icon { width: 56px; height: 56px; }
-
-/* Kartadagi "sayohatga qaytish" tugmasi */
-.zh .zh-return {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 10px;
-  width: calc(100% - 28px);
-  height: 54px;
-  margin: 0 14px 14px;
-  border-radius: 27px;
-  color: var(--ground);
-  background: linear-gradient(#ffe3ca, var(--peach) 60%);
-  font-weight: 600;
-  transition: transform 0.45s var(--spring);
-}
-.zh .zh-return:active { transform: scale(0.96); }
-
-@media (max-height: 640px) and (orientation: portrait) { .zj-ask { gap: 12px; } .zj-mini { height: 21svh; } .zh .zj-options button { padding-bottom: 10px; } .zj-options b { margin-top: 7px; font-size: 1.25rem; } .zh .zj-plain { height: 40px; } .zh .zj-ask h2 { font-size: 1.6rem; } }
-@media (max-width: 359px) { .zh .zj-change { padding: 0 14px 0 12px; font-size: 0.9rem; } .zj-panel { padding-inline: 16px; } }
-@media (min-width: 900px) and (min-height: 501px) { .zj { --base: 33svh; --unit: min(46vw, 56svh, 680px); } .zj-panel { padding-bottom: 28px; } }
-@media (orientation: landscape) and (max-height: 500px) {
-  .zj { --base: 33svh; --unit: min(44vw, 68svh); }
-  .zj-ask { gap: 10px; }
-  .zh .zj-ask h2 { font-size: 1.6rem; }
-  .zj-mini { height: 40svh; --unit: min(26vw, 40svh); }
-  .zh .zj-options button { padding-bottom: 10px; }
-  .zj-options b { margin-top: 6px; font-size: 1.2rem; }
-  .zh .zj-plain { height: 40px; }
-  .zj-panel { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; column-gap: 22px; width: min(100%, 860px); padding-bottom: 12px; }
-  .zh .zj-song h2 { font-size: 1.3rem; }
-  .zj-song p { font-size: 0.875rem; }
-  .zj-panel .zh-seek, .zj-keys { margin-top: 0; }
-  .zj-keys { gap: 8px; }
-  .zh .zj-keys .zh-play { width: 58px; height: 58px; }
-}
-
 /* ---------- Ekran o‘lchamlari ---------- */
 @media (max-width: 359px) {
   .zh { --edge: 14px; }
@@ -4185,8 +2906,6 @@ html:has(.zh-lightbox[open]) { overflow: hidden; }
   .zh-box { background: var(--fill); }
   .zh-tile .zh-tile-note { max-width: 100%; }
   .zh-tile-note { font-size: 0.72rem; }
-  .zh-deck { padding-left: 18px; gap: 0; }
-  .zh .zh-deck .zh-play { width: 58px; height: 58px; }
 }
 @media (max-width: 599px) and (max-height: 600px) {
   .zh { --peaks: 270px; }
@@ -4204,18 +2923,18 @@ html:has(.zh-lightbox[open]) { overflow: hidden; }
   .zh-yard .zh-nav { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 24px 16px; padding-inline: var(--edge); }
   .zh .zh-news { height: 300px; margin-bottom: 216px; font-size: 3rem; }
   .zh-yard-view > svg { height: 250px; }
-  .zh-glow { bottom: 110px; }
+  .zh-hearth { bottom: 110px; }
   .zh .zh-yard .zh-fir { bottom: 130px; }
 }
 @media (min-width: 960px) {
-  .zh-body { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); align-items: center; gap: 96px 32px; padding-block: 72px 110px; }
+  .zh-body { padding-block: 72px 110px; }
   .zh h1 { font-size: min(7vw, 7.4rem); white-space: nowrap; }
   .zh-moon { width: min(40vw, 37svh, 440px); }
   .zh-sky { padding-bottom: 150px; }
   .zh .zh-news { grid-column: 1 / 4; height: 380px; margin-bottom: 70px; padding: 0 32px 28px 36px; font-size: 3.6rem; }
   .zh-summit > svg:last-child { width: 62px; }
   .zh .zh-yard .zh-fir { left: auto; right: max(calc(50% - 600px), 3%); bottom: 150px; height: 400px; }
-  .zh-glow { left: auto; right: max(calc(50% - 680px), -40px); width: 520px; height: 460px; transform: none; }
+  .zh-hearth { left: auto; right: max(calc(50% - 680px), -40px); width: 520px; height: 460px; transform: none; }
   .zh .zh-tile { min-height: 164px; padding-left: 24px; }
   .zh-tile:nth-child(2) { grid-column: 1; }
   .zh-reel { -webkit-mask-image: linear-gradient(90deg, transparent, #000 12% 88%, transparent); mask-image: linear-gradient(90deg, transparent, #000 12% 88%, transparent); }
@@ -4237,8 +2956,6 @@ html:has(.zh-lightbox[open]) { overflow: hidden; }
   .zh-video { --tall: 62svh; }
   .zh-year > div:last-child { font-size: 46svh; }
   .zh .zh-wish { font-size: min(6.4vw, 15svh); }
-  .zh-card { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); grid-template-rows: 1fr auto; max-width: 760px; }
-  .zh-view { grid-row: 1 / 3; border-radius: 32px 0 0 32px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -4253,8 +2970,6 @@ html:has(.zh-lightbox[open]) { overflow: hidden; }
 /* ==================== HOME ==================== */
 export function Home() {
   const sky = useSnow();
-  const video = useRef<HTMLVideoElement | null>(null);
-  const audio = useRef<HTMLAudioElement | null>(null);
   const [links, linksSeen] = useSeen<HTMLElement>();
   const [phase, setPhase] = useState<"greet" | "leave" | "done">(NEW_YEAR && !greeted ? "greet" : "done");
   const greeting = phase === "greet";
@@ -4335,8 +3050,7 @@ export function Home() {
         </header>
 
         <div className="zh-body">
-          <VideoPlayer video={video} audio={audio} />
-          <MusicPlayer video={video} audio={audio} />
+          <VideoPlayer />
         </div>
 
         <div className="zh-yard">

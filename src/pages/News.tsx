@@ -1349,6 +1349,217 @@ function Village() {
   );
 }
 
+/* ==================== SALOVAT VA TASBEH ==================== */
+const SALAWAT = [
+  {
+    name: "Salovat",
+    arab: "اللَّهُمَّ صَلِّ عَلَى سَيِّدِنَا مُحَمَّدٍ وَعَلَى آلِ سَيِّدِنَا مُحَمَّدٍ",
+    read: "Allohumma solli ala sayyidina Muhammadin va ala ali sayyidina Muhammad.",
+    mean: "Allohim, sayyidimiz Muhammadga va u zotning oilalariga salovat yo‘lla.",
+  },
+  {
+    name: "Salovat va salom",
+    arab: "اللَّهُمَّ صَلِّ وَسَلِّمْ عَلَى نَبِيِّنَا مُحَمَّدٍ",
+    read: "Allohumma solli va sallim ala nabiyyina Muhammad.",
+    mean: "Allohim, payg‘ambarimiz Muhammadga salovat va salom yo‘lla.",
+  },
+  {
+    name: "Qisqa salovat",
+    arab: "صَلَّى اللَّهُ عَلَيْهِ وَسَلَّمَ",
+    read: "Sollallohu alayhi va sallam.",
+    mean: "Alloh u zotga salovat va salom yo‘llasin.",
+  },
+  {
+    name: "Ibrohimiya",
+    arab: "اللَّهُمَّ صَلِّ عَلَى مُحَمَّدٍ وَعَلَى آلِ مُحَمَّدٍ، كَمَا صَلَّيْتَ عَلَى إِبْرَاهِيمَ وَعَلَى آلِ إِبْرَاهِيمَ، إِنَّكَ حَمِيدٌ مَجِيدٌ. اللَّهُمَّ بَارِكْ عَلَى مُحَمَّدٍ وَعَلَى آلِ مُحَمَّدٍ، كَمَا بَارَكْتَ عَلَى إِبْرَاهِيمَ وَعَلَى آلِ إِبْرَاهِيمَ، إِنَّكَ حَمِيدٌ مَجِيدٌ",
+    read: "Allohumma solli ala Muhammadin va ala ali Muhammad, kama sollayta ala Ibrohima va ala ali Ibrohim, innaka hamidum majid. Allohumma barik ala Muhammadin va ala ali Muhammad, kama barokta ala Ibrohima va ala ali Ibrohim, innaka hamidum majid.",
+    mean: "Allohim, Ibrohimga va uning oilasiga salovat yo‘llaganingdek, Muhammadga va u zotning oilasiga ham salovat yo‘lla. Albatta, Sen maqtovga loyiq va ulug‘san. Allohim, Ibrohimga va uning oilasiga barakot berganingdek, Muhammadga va u zotning oilasiga ham barakot ber. Albatta, Sen maqtovga loyiq va ulug‘san.",
+  },
+];
+
+const BEADS = 33;
+const BEAD_SPOTS = Array.from({ length: BEADS }, (_, i) => {
+  const a = ((i + 0.5) / BEADS) * Math.PI * 2 - Math.PI / 2;
+  return [150 + Math.cos(a) * 128, 150 + Math.sin(a) * 128];
+});
+
+/* Madrasa: o‘rtada peshtoq, ikki yonida feruza gumbaz va minoralar */
+const dome = (x: number, y: number, r: number) =>
+  `M${x - r} ${y}Q${x - r * 1.22} ${y - r * 0.9} ${x - r * 0.5} ${y - r * 1.28}Q${x - r * 0.1} ${y - r * 1.5} ${x} ${y - r * 1.86}Q${x + r * 0.1} ${y - r * 1.5} ${x + r * 0.5} ${y - r * 1.28}Q${x + r * 1.22} ${y - r * 0.9} ${x + r} ${y}Z`;
+const arch = (x: number, y: number, w: number, h: number) =>
+  `M${x - w / 2} ${y}V${y - h * 0.58}Q${x - w / 2} ${y - h * 0.82} ${x} ${y - h}Q${x + w / 2} ${y - h * 0.82} ${x + w / 2} ${y - h * 0.58}V${y}Z`;
+const MADRASA_PINES = forest(51, 24, 62, () => 262);
+
+function Madrasa() {
+  return (
+    <svg className="zm-madrasa" viewBox="0 0 1440 340" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+      <defs>
+        <linearGradient id="zm-g-dome" x1="0" y1="0" x2="1" y2="0">
+          <stop stopColor="#7fe0de" />
+          <stop offset=".45" stopColor="#2aa3ab" />
+          <stop offset="1" stopColor="#145d6a" />
+        </linearGradient>
+        <linearGradient id="zm-g-brick" x1="0" y1="0" x2="1" y2="0">
+          <stop stopColor="#d9a877" />
+          <stop offset="1" stopColor="#8d5f48" />
+        </linearGradient>
+        <radialGradient id="zm-g-lamp">
+          <stop stopColor="#ffdc9c" stopOpacity=".7" />
+          <stop offset="1" stopColor="#ffdc9c" stopOpacity="0" />
+        </radialGradient>
+        <linearGradient id="zm-g-yardsnow" x1="0" y1="262" x2="0" y2="340" gradientUnits="userSpaceOnUse">
+          <stop stopColor="#d9edf2" />
+          <stop offset=".4" stopColor="#7fb0be" />
+          <stop offset="1" stopColor="#0a2630" />
+        </linearGradient>
+      </defs>
+      <path d={MADRASA_PINES} fill="#0f3a47" />
+      <circle cx="720" cy="196" r="250" fill="url(#zm-g-lamp)" />
+      {[566, 874].map((x) => (
+        <g key={x}>
+          <path fill="url(#zm-g-brick)" d={`M${x - 13} 278L${x - 9} 74H${x + 9}L${x + 13} 278Z`} />
+          <path
+            fill="#2aa3ab"
+            d={`M${x - 11.6} 210h23.200v9h-23.200ZM${x - 10.8} 168h21.600v9h-21.600ZM${x - 10} 126h20v9h-20Z`}
+          />
+          <path fill="#f4fbfb" d={`M${x - 15} 74h30v-7h-30Z`} />
+          <path fill="url(#zm-g-dome)" d={dome(x, 67, 10)} />
+        </g>
+      ))}
+      {[640, 800].map((x) => (
+        <g key={x}>
+          <path fill="url(#zm-g-brick)" d={`M${x - 46} 278V176H${x + 46}V278Z`} />
+          <path fill="#1b7a84" d={`M${x - 30} 176V152H${x + 30}V176Z`} />
+          <path fill="url(#zm-g-dome)" d={dome(x, 153, 33)} />
+          <path
+            fill="none"
+            stroke="#0f4f5c"
+            strokeOpacity=".55"
+            strokeWidth="2"
+            d={`M${x} 92V153M${x - 4} 103Q${x - 18} 122 ${x - 15} 153M${x + 4} 103Q${x + 18} 122 ${x + 15} 153`}
+          />
+          <path
+            fill="#f4fbfb"
+            d={`M${x - 18} 111Q${x - 6} 104 ${x} 91Q${x + 6} 104 ${x + 18} 111Q${x + 8} 109 ${x + 3} 115T${x - 9} 112T${x - 18} 111Z`}
+          />
+          <path fill="#ffdc9c" d={arch(x + (x < 720 ? -14 : 14), 278, 34, 66)} />
+        </g>
+      ))}
+      <path fill="url(#zm-g-brick)" d="M662 278V112H778V278Z" />
+      <path fill="none" stroke="#2aa3ab" strokeWidth="6" d="M671 278V121H769V278" />
+      <path fill="#f4fbfb" d="M658 112Q690 101 720 107T782 112V117H658Z" />
+      <path fill="#1b7a84" d={arch(720, 278, 80, 142)} />
+      <path fill="#ffdc9c" d={arch(720, 278, 62, 120)} />
+      <path fill="#fff3d6" d={arch(720, 278, 34, 78)} />
+      <path fill="url(#zm-g-yardsnow)" d="M0 276Q180 256 380 268T720 274T1080 266T1440 272V341H0Z" />
+      <path fill="#ffdc9c" opacity=".5" d="M690 276H750L784 312H656Z" />
+    </svg>
+  );
+}
+
+const MEMORY = "zm-salovat";
+
+function Salawat() {
+  const [pick, setPick] = useState(0);
+  const [count, setCount] = useState(0);
+  const { arab, read, mean } = SALAWAT[pick];
+  const lit = count ? ((count - 1) % BEADS) + 1 : 0;
+
+  // Sanoq shu telefonda saqlanadi: qaytib kelganda davom etadi
+  useEffect(() => {
+    try {
+      setCount(Math.max(0, Math.floor(Number(localStorage.getItem(MEMORY)) || 0)));
+    } catch {
+      /* xotira yopiq bo‘lsa, sanoq 0 dan boshlanadi */
+    }
+  }, []);
+
+  const save = (n: number) => {
+    setCount(n);
+    try {
+      localStorage.setItem(MEMORY, String(n));
+    } catch {
+      /* saqlanmasa ham sanash ishlayveradi */
+    }
+  };
+
+  const next = () => {
+    save(count + 1);
+    navigator.vibrate?.((count + 1) % BEADS ? 12 : [40, 60, 40]);
+  };
+
+  return (
+    <section className="zm-salawat">
+      <svg className="zm-crescent" viewBox="0 0 100 100" aria-hidden="true">
+        <path fill="#ffe9b8" d="M62 8A44 44 0 1 0 92 66A36 36 0 1 1 62 8Z" />
+      </svg>
+      <div className="zm-salawat-in">
+        <div>
+          <h2>Salovat ayting</h2>
+          <p className="zm-hadith">
+            “Kim menga bir marta salovat aytsa, Alloh unga o‘n marta salovat yo‘llaydi.”
+            <span>Hadis, Imom Muslim rivoyati</span>
+          </p>
+          <div className="zm-picks" role="group" aria-label="Salovatni tanlash">
+            {SALAWAT.map((s, i) => (
+              <button key={s.name} type="button" aria-pressed={i === pick} onClick={() => setPick(i)}>
+                {s.name}
+              </button>
+            ))}
+          </div>
+          <div key={pick} className="zm-verse" data-long={arab.length > 200}>
+            <p lang="ar" dir="rtl" className="zm-arab">
+              {arab}
+            </p>
+            <p className="zm-read">{read}</p>
+            <p className="zm-mean">{mean}</p>
+          </div>
+        </div>
+
+        <div className="zm-tasbih">
+          <button type="button" onClick={next} aria-label={`Salovat aytdim. Jami ${count}`}>
+            <span className="zm-beads" style={{ transform: `rotate(${(-count * 360) / BEADS}deg)` }}>
+              <svg viewBox="0 0 300 300" aria-hidden="true">
+                <defs>
+                  <radialGradient id="zm-g-bead" cx=".36" cy=".3" r=".75">
+                    <stop stopColor="#b9f3ee" />
+                    <stop offset=".4" stopColor="#2aa3ab" />
+                    <stop offset="1" stopColor="#0f4f5c" />
+                  </radialGradient>
+                  <radialGradient id="zm-g-beadlit" cx=".36" cy=".3" r=".75">
+                    <stop stopColor="#fffbe9" />
+                    <stop offset=".45" stopColor="#ffcf78" />
+                    <stop offset="1" stopColor="#c07a34" />
+                  </radialGradient>
+                </defs>
+                <circle cx="150" cy="150" r="128" fill="none" stroke="#e5c79f" strokeWidth="2" opacity=".7" />
+                {BEAD_SPOTS.map(([x, y], i) => (
+                  <circle key={i} cx={x} cy={y} r="10.800" fill={i < lit ? "url(#zm-g-beadlit)" : "url(#zm-g-bead)"} />
+                ))}
+              </svg>
+            </span>
+            <svg className="zm-imam" viewBox="0 0 30 70" aria-hidden="true">
+              <path fill="#ffcf78" d="M15 0Q22 8 20 17T15 27T10 17T15 0Z" />
+              <path fill="#e04a35" d="M9 27H21L25 62Q20 58 18 64Q15 58 12 64Q10 58 5 62Z" />
+              <path fill="#ffcf78" d="M8 27h14v6H8Z" />
+            </svg>
+            <span className="zm-count">
+              <b key={count}>{count}</b>
+              <span>{count ? "marta aytdingiz" : "Bosib sanang"}</span>
+            </span>
+          </button>
+          {count > 0 && (
+            <button type="button" className="zm-again" onClick={() => save(0)}>
+              Qaytadan sanash
+            </button>
+          )}
+        </div>
+      </div>
+      <Madrasa />
+    </section>
+  );
+}
+
 /* ==================== LOYIHA (yer usti — React, yer osti — Go) ==================== */
 /* So‘rov chap yo‘lakdan inga tushadi, javob o‘ng yo‘lakdan sahifaga chiqadi. Birliklar: 400 × 640 */
 const curve = (p: number[]) =>
@@ -2915,6 +3126,45 @@ html:has(.zh-lightbox[open]) { overflow: hidden; }
 .zm-pane::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 8px 16px -6px rgb(60 20 8 / 0.65); background: linear-gradient(116deg, transparent 22%, rgb(255 255 255 / 0.16) 22% 31%, transparent 31% 35%, rgb(255 255 255 / 0.1) 35% 38%, transparent 38%); pointer-events: none; }
 .zm-sill { position: absolute; inset: calc(100% - 4px) -9px auto; height: 20px; border-radius: 5px 5px 9px 9px; background: linear-gradient(#ffdcbb, #c98a5a); box-shadow: 0 16px 20px -10px rgb(0 8 14 / 0.8); }
 
+/* ---------- Salovat ---------- */
+@font-face {
+  font-family: "Amiri";
+  font-weight: 400;
+  font-display: swap;
+  src: url("https://fonts.gstatic.com/s/amiri/v30/J7aRnpd8CGxBHpUrtLMA7w.woff2") format("woff2");
+  unicode-range: U+0600-06FF, U+200C-200E, U+FB50-FDFF, U+FE70-FEFC;
+}
+/* Qor bu yerda yozuv ostidan o‘tadi: uchqun arabcha harf nuqtasiga o‘xshab qolmasin */
+.zm-salawat { position: relative; z-index: 6; overflow: hidden; padding: 70px var(--edge) 0; background: linear-gradient(transparent, #0b2d39 90px, #0d3f4d 46%, #17606c 82%); }
+.zm-salawat-in { position: relative; z-index: 1; display: grid; gap: 34px; width: min(1160px, 100%); margin-inline: auto; }
+.zm-salawat-in > div { min-width: 0; }
+.zm-crescent { position: absolute; top: 46px; right: max(var(--edge), 50% - 560px); width: clamp(58px, 15vw, 96px); transform: rotate(-14deg); filter: drop-shadow(0 0 22px rgb(255 226 160 / 0.55)); }
+.zm-salawat h2 { max-width: 75%; }
+.zm .zm-hadith { max-width: 27em; margin-top: 16px; color: var(--mist); font-size: 1.12rem; text-wrap: pretty; }
+.zm-hadith span { display: block; margin-top: 4px; font-size: 0.875rem; }
+.zm-picks { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 26px; }
+.zm .zm-picks button { height: 46px; padding: 0 18px; border-radius: 23px; color: var(--snow); background: rgb(214 238 243 / 0.12); font-size: 1rem; font-weight: 500; transition: transform 0.45s var(--spring), background-color 0.25s, color 0.25s; }
+.zm .zm-picks button:active { transform: scale(0.95); }
+.zm .zm-picks [aria-pressed="true"] { color: var(--ground); background: #ffdc9c; font-weight: 600; }
+.zm-verse { margin-top: 30px; animation: zm-verse 0.7s var(--ease); }
+@keyframes zm-verse { from { opacity: 0; transform: translateY(18px); } }
+.zm .zm-arab { color: #ffe3ae; font-family: "Amiri", "Noto Naskh Arabic", "Geeza Pro", "Traditional Arabic", serif; font-size: clamp(2.1rem, 9.4vw, 3.5rem); line-height: 1.85; text-align: center; text-wrap: balance; }
+.zm-verse[data-long="true"] .zm-arab { font-size: clamp(1.6rem, 6.9vw, 2.3rem); line-height: 2; }
+.zm .zm-read { margin-top: 16px; font-size: 1.16rem; font-weight: 600; line-height: 1.45; text-align: center; text-wrap: balance; }
+.zm .zm-mean { margin-top: 8px; color: var(--mist); text-align: center; text-wrap: balance; }
+.zm-tasbih { display: grid; justify-items: center; align-content: start; }
+.zm .zm-tasbih > button:first-child { position: relative; width: min(82vw, 350px); aspect-ratio: 1; border-radius: 50%; transition: transform 0.45s var(--spring); }
+.zm .zm-tasbih > button:first-child:active { transform: scale(0.97); transition-duration: 0.08s; }
+.zm-beads { position: absolute; inset: 0; transition: transform 0.5s var(--spring); }
+.zm-beads svg { display: block; width: 100%; height: 100%; filter: drop-shadow(0 8px 8px rgb(0 14 20 / 0.45)); }
+.zm-imam { position: absolute; top: 9%; left: 50%; width: 9%; margin-left: -4.5%; }
+.zm-count { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; padding-top: 12%; color: var(--mist); font-size: 1rem; line-height: 1.3; }
+.zm-count b { color: var(--snow); font-size: clamp(3.6rem, 19vw, 5.4rem); font-weight: 800; line-height: 1.05; letter-spacing: -0.06em; font-variant-numeric: tabular-nums; animation: zm-tick 0.4s var(--spring); }
+@keyframes zm-tick { from { transform: scale(0.8); } }
+.zm .zm-again { height: 46px; margin-top: 4px; padding: 0 20px; color: var(--mist); font-size: 1rem; text-decoration: underline; text-underline-offset: 5px; }
+.zm .zh-ground { z-index: 7; }
+.zm-madrasa { overflow: visible; position: relative; display: block; width: calc(100% + var(--edge) * 2); height: clamp(250px, 66vw, 400px); margin: 10px calc(var(--edge) * -1) -1px; }
+
 /* ---------- Futbol ---------- */
 .zm-keep { white-space: nowrap; }
 .zm-sport h2 { font-size: clamp(1.7rem, 9.4vw, 4.6rem); line-height: 1.04; }
@@ -3099,6 +3349,9 @@ html:has(.zh-lightbox[open]) { overflow: hidden; }
   .zm .zm-score { gap: 64px; }
 }
 @media (min-width: 960px) {
+  .zm-salawat { padding-top: 100px; }
+  .zm-salawat-in { grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); align-items: center; gap: 60px; }
+  .zm-crescent { right: 42%; }
   .zm-body { gap: 140px; padding-top: 110px; }
   .zm-valley { height: 560px; }
   .zm-project { --s: 500px; padding-top: 90px; }
@@ -3161,6 +3414,7 @@ export default function News() {
         </header>
 
         <Village />
+        <Salawat />
         <Project />
 
         <div className="zm-body">
